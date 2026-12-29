@@ -1,0 +1,222 @@
+// ==========================================================
+// web/src/scene/YardScene.ts
+// ==========================================================
+// The live 3D yard. Draws one recorded trial at a given time: the
+// three robots, their paths and best guesses, and for the robot in
+// focus every laser return and a sample of its belief. It knows
+// nothing about React; components/Yard3D.tsx owns it.
+//
+// Positions between two recorded half-second steps are blended so
+// the robots move smoothly. Nothing else is computed here.
+
+import {
+  BoxGeometry,
+  BufferAttribute,
+  BufferGeometry,
+  Color,
+  CylinderGeometry,
+  DirectionalLight,
+  Fog,
+  Group,
+  HemisphereLight,
+  LineSegments,
+  Mesh,
+  MeshBasicMaterial,
+  MeshLambertMaterial,
+  PCFShadowMap,
+  PerspectiveCamera,
+  Points,
+  RingGeometry,
+  Scene,
+  Vector3,
+  WebGLRenderer,
+  type InstancedMesh,
+  type Material,
+  type ShaderMaterial,
+} from "three";
+import { CTRLS, type Cond, type Ctrl, type Replay, type World } from "../data";
+import type { Scans, TrialScans } from "../lib/scans";
+import type { Theme } from "../theme";
+import { BOX_COLOR, LOOKS, ROBOT_COLOR, SEARCH_COLOR, type Look } from "./look";
+import {
+  beamMaterial,
+  frameGeometry,
+  gravel,
+  ground,
+  guessMaterial,
+  mist,
+  returnsMaterial,
+  ribbon,
+  ribbonMaterial,
+  rover,
+  screen,
+  type Air,
+} from "./parts";
+
+// ------------------------------------------
+// Types
+// ------------------------------------------
+// What to show, the free area on screen, and a label's position.
+export type SceneView = { focus: Ctrl; shown: Record<Ctrl, boolean>; belief: boolean; truth: boolean };
+export type Area = { left: number; top: number; right: number; bottom: number };
+export type Anchor = { id: "box" | "search" | "rough"; x: number; y: number };
+
+type Robot = {
+  group: Group;
+  body: MeshLambertMaterial;
+  path: Mesh<BufferGeometry, ShaderMaterial>;
+  guess: Mesh<BufferGeometry, MeshBasicMaterial>;
+  pulse: Mesh<RingGeometry, MeshBasicMaterial>;
+};
+
+// ------------------------------------------
+// Constants
+// ------------------------------------------
+// Lens, default viewpoints and how far a visitor can turn the yard.
+const FOV = 24;
+const DEG = Math.PI / 180;
+const WIDE = { az: -101 * DEG, el: 40 * DEG };
+const TALL = { az: -153 * DEG, el: 47 * DEG };
+const TURN = 75 * DEG;
+const LOWEST = 16 * DEG,
+  HIGHEST = 84 * DEG;
+/** Milliseconds for the first view to clear, and for the weather to change. */
+const INTRO_MS = 1900,
+  WEATHER_MS = 900;
+/** Dash and gap of each path, so the lines differ without colour. */
+const DASHES: Record<Ctrl, { dash?: number; space?: number }> = {
+  info: {},
+  blind: { dash: 0.2, space: 0.12 },
+  fixed: { dash: 0.055, space: 0.075 },
+};
+
+/** Relative size of each robot's outline. */
+const NEST: Record<Ctrl, number> = { info: 1, fixed: 0.94, blind: 0.88 };
+
+const ease = (t: number) => 1 - (1 - Math.min(1, Math.max(0, t))) ** 3;
+const mix = (a: number, b: number, t: number) => a + (b - a) * t;
+
+// ------------------------------------------
+// YardScene
+// ------------------------------------------
+// Owns the renderer, the camera and every object in the yard.
+export class YardScene {
+  private renderer: WebGLRenderer;
+  private scene = new Scene();
+  private camera = new PerspectiveCamera(FOV, 1, 0.5, 120);
+  private sky = new HemisphereLight();
+  private sun = new DirectionalLight();
+  private air: Air = { uHaze: { value: new Color() }, uNear: { value: 1 }, uFar: { value: 2 } };
+  private line = { value: new Color() };
+  private linearHaze = { value: new Color() };
+  private floor: ReturnType<typeof ground>;
+  private mist: ReturnType<typeof mist>;
+  private stones: InstancedMesh;
+  private walls: { mesh: Mesh<BufferGeometry, MeshLambertMaterial>; frame: Mesh; out: Vector3 }[] = [];
+  private box = new Group();
+  private boxBody: Mesh<BufferGeometry, MeshLambertMaterial>;
+  private boxLine: MeshBasicMaterial;
+  private drop: Mesh<BufferGeometry, MeshBasicMaterial>;
+  private robots = {} as Record<Ctrl, Robot>;
+  private search: Mesh<BufferGeometry, MeshBasicMaterial>;
+  private route: Mesh<BufferGeometry, ShaderMaterial>;
+  private returns: Points<BufferGeometry, ShaderMaterial>;
+  private guesses: Points<BufferGeometry, ShaderMaterial>;
+  private beams: LineSegments<BufferGeometry, ShaderMaterial>;
+  private paint = {
+    wall: new MeshLambertMaterial(),
+    crate: new MeshLambertMaterial(),
+    stone: new MeshLambertMaterial(),
+    dark: new MeshLambertMaterial({ color: "#1c262c" }),
+    light: new MeshLambertMaterial({ color: "#f4f8fa" }),
+    edge: new MeshBasicMaterial(),
+  };
+
+  private theme: Theme = "light";
+  private from: Look;
+  private to: Look;
+  private changedAt = -1e9;
+  private startedAt = -1;
+  private replay: Replay | null = null;
+  private scans: TrialScans | null = null;
+  private cloudOf: Scans | null = null;
+  private beamScan = -2;
+  private guessStep = -1;
+  private view: SceneView = {
+    focus: "info",
+    shown: { info: true, blind: true, fixed: true },
+    belief: true,
+    truth: true,
+  };
+
+  private width = 1;
+  private height = 1;
+  private area: Area = { left: 0, top: 0, right: 1, bottom: 1 };
+  private distance = 20;
+  private shift: [number, number] = [0, 0];
+  private turn = 0;
+  private tilt = 0;
+  private centre: Vector3;
+
+  constructor(
+    canvas: HTMLCanvasElement,
+    private world: World,
+  ) {
+    this.renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = PCFShadowMap;
+    this.camera.up.set(0, 0, 1);
+    this.from = this.to = LOOKS.light.C2;
+    const [x0, x1, y0, y1] = world.arena;
+    this.centre = new Vector3((x0 + x1) / 2, (y0 + y1) / 2, 0.35);
+    this.scene.fog = new Fog(0xffffff, 1, 2);
+    this.scene.background = this.linearHaze.value;
+
+    this.sun.castShadow = true;
+    this.sun.shadow.mapSize.set(2048, 2048);
+    this.sun.shadow.radius = 5;
+    this.sun.shadow.bias = -0.0004;
+    this.sun.shadow.normalBias = 0.03;
+    Object.assign(this.sun.shadow.camera, { left: -8, right: 8, top: 8, bottom: -8, near: 1, far: 40 });
+    this.sun.target.position.copy(this.centre);
+    this.scene.add(this.sky, this.sun, this.sun.target);
+
+    this.floor = ground(world, { uLine: this.line, uHaze: this.air.uHaze });
+    this.stones = gravel(world, this.paint.stone);
+    this.mist = mist(world, this.air.uHaze);
+    this.scene.add(this.floor.mesh, this.stones, this.mist.group);
+    this.buildWalls();
+    this.buildCrates();
+
+    const [hx, hy, hz] = world.targetHalf;
+    this.boxLine = new MeshBasicMaterial({ transparent: true, fog: false });
+    this.boxBody = new Mesh(new BoxGeometry(2 * hx, 2 * hy, 2 * hz), new MeshLambertMaterial({ fog: false }));
+    this.boxBody.castShadow = true;
+    this.box.add(this.boxBody, new Mesh(frameGeometry([2 * hx, 2 * hy, 2 * hz], 0.012), this.boxLine));
+    // The simulated box floats at its height; a thin line shows where it is over the ground.
+    this.drop = new Mesh(new CylinderGeometry(0.009, 0.009, 1, 8).rotateX(Math.PI / 2), this.boxLine);
+    this.scene.add(this.box, this.drop);
+
+    // Every place the box could occupy: the region of its centre, grown by its half size.
+    const { lo, hi } = world.prior;
+    const region = [0, 1, 2].map(a => hi[a] - lo[a] + 2 * world.targetHalf[a]) as [number, number, number];
+    this.search = new Mesh(
+      frameGeometry(region, 0.016),
+      new MeshBasicMaterial({ transparent: true, depthWrite: false, opacity: 0.6, fog: false }),
+    );
+    this.search.position.set((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2);
+    this.route = this.strip(world.fixedRoute, 0.028, { dash: 0.05, space: 0.13, alpha: 0.5 });
+    this.scene.add(this.search, this.route);
+
+    for (const c of CTRLS) this.robots[c] = this.buildRobot(c);
+
+    this.returns = new Points(new BufferGeometry(), returnsMaterial(this.air));
+    this.guesses = new Points(new BufferGeometry(), guessMaterial(this.air));
+    this.beams = new LineSegments(new BufferGeometry(), beamMaterial(this.air));
+    for (const [i, o] of [this.beams, this.returns, this.guesses].entries()) {
+      o.frustumCulled = false;
+      o.renderOrder = 40 + i;
+      this.scene.add(o);
+    }
+  }
+}
