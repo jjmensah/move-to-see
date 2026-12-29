@@ -1,11 +1,12 @@
 {
   "name": "move-to-see-web",
   "private": true,
-  "version": "1.0.0",
+  "version": "2.0.0",
   "type": "module",
   "scripts": {
     "data": "../.venv/bin/python scripts/build_data.py",
     "decisions": "../.venv/bin/python scripts/export_decisions.py",
+    "scans": "../.venv/bin/python scripts/export_scans.py",
     "dev": "vite",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
@@ -16,9 +17,6 @@
   },
   "dependencies": {
     "@fontsource-variable/atkinson-hyperlegible-next": "^6.0.0",
-    "@fontsource-variable/geist-mono": "^5.3.0",
-    "@fontsource-variable/hanken-grotesk": "^5.3.0",
-    "@fontsource/kalam": "^5.3.0",
     "d3-scale": "^4.0.3",
     "d3-shape": "^3.2.1",
     "react": "^19.3.1",
