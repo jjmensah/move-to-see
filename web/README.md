@@ -1,8 +1,8 @@
 # Move to See — interactive site
 
-An interactive companion to the project: replay any of the 480 recorded trials, change the target and the weather to
-see what the sensor model predicts, step through the planner's choices, and inspect every paired result and
-registered check.
+An interactive companion to the project: watch any of the 480 recorded trials in 3D with every laser return, step
+through how the robot decides, change the target and the weather to see what the sensor model predicts, and inspect
+every paired result and registered check.
 
 **Live:** https://robot.josephjuniormensah.com
 
@@ -10,12 +10,20 @@ registered check.
 
 | Section | What it does |
 | --- | --- |
-| How it works | The loop in three illustrated cards: scan, update, move. |
-| Replay | Top-down yard with the three controllers of one trial: paths, belief mean and 2σ ellipse, field of view, the true target, and the error over time. Pick any condition and trial; play, pause or scrub. The selection is kept in the URL. |
-| Sensor | Detection probability and range noise against range for six reflectivities, five fog levels and five sunlight levels, straight from the analytic sensor model. |
-| Decision | Three planning steps of fog trial 0: every candidate viewpoint coloured by its score, the belief particles and the 24 hypotheses the information bound compares. Click a viewpoint for its information, travel cost and score. |
-| Results | All 40 paired trials of each condition on one chart, success rates with Wilson intervals, median time scores with bootstrap intervals, and the registered hypothesis tests. Any trial opens in the replay. |
-| Evidence | Every registered experiment with its criteria and verdict, the documented deviations, and the test-suite run. |
+| Replay | The yard in 3D, or as a flat map, with the three robots of one trial: their paths, the laser returns of the robot you follow, its guesses, its best guess and the real box. Pick a weather and a trial; play, pause or drag through time; turn the yard by dragging it. The selection is kept in the URL. |
+| How it decides | One loop of the planner in three steps, scan, update and move, on a map that follows the text. At three moments of fog trial 0, every spot the robot could drive to is coloured by its score; press one for its information, travel cost and score. |
+| Sensor | How many of 100 beams come back from the box, and how noisy they are, for six reflectivities, five fog levels and five sunlight levels, straight from the analytic sensor model. |
+| Results | How many trials had found the box by any moment, for all four conditions; all 40 paired trials of each condition; and the registered hypothesis tests. Any trial opens in the replay. |
+| Checks | Every registered experiment with its criteria and verdict, the documented deviations, and the test-suite run. |
+| Limits | What the results do not show. |
+
+## How it looks, and why
+
+The page is a set of glass panels over one live scene. The weather you choose colours the whole page: fog, bleached
+sunlight or clear air. Only the robots carry colour (blue, ink and orange, as in the report's figures) and each also has
+its own line style, so nothing depends on colour alone. Every dot in the yard is a recorded laser return; the drifting mist
+and the motion between two recorded steps are illustrations. The page works by keyboard, follows the system's theme, motion,
+transparency and contrast settings, and falls back to the flat map when WebGL is missing.
 
 ## Run it
 
@@ -23,9 +31,9 @@ registered check.
 npm ci
 npm run dev            # http://localhost:5173
 npm run typecheck
-npm run test:models    # browser helpers against the Python oracles and every replay file
+npm run test:models    # browser helpers against Python, every data file against the recorded trials
 npm run build          # static site in dist/
-npm run smoke          # headless Chrome at 390 px and 1280 px, light and dark (needs Chrome installed)
+npm run smoke          # uses the built site in headless Chrome, on phone and desktop sizes (needs Chrome installed)
 ```
 
 ## Rebuild the data
@@ -35,6 +43,7 @@ npm run smoke          # headless Chrome at 390 px and 1280 px, light and dark (
 ```bash
 npm run data -- --results-dir ../sim/out        # also runs the Python test suite and records its counts
 npm run decisions -- --results-dir ../sim/out   # replays fog trial 0 and exports three planning steps
+npm run scans                                   # reruns all 480 trials and exports every scan (about an hour)
 npm run test:models
 ```
 
@@ -45,9 +54,15 @@ array. `export_decisions.py` reruns the first 21 steps of the trial with a read-
 planning steps only if the rerun reproduces the recorded states, goals, scores and belief mean and covariance (within
 1e-8, 1e-9 for scores; the published export matches to zero).
 
-The browser draws and selects; it computes nothing physical. Its few helpers (ellipse axes, time score, curve index)
-are checked by `test:models` against Python oracle fixtures; it also recomputes the time score of every exported
-trial and checks all 29,280 recorded covariances are valid.
+`export_scans.py` reruns every trial with a read-only hook on the measurement. It writes a trial's laser returns and a
+sample of 96 guesses per step only if the rerun matches the published replay field for field: states, goals, belief,
+error and both beam counts of all 60 scans. One trial is about 90 kB; ranges are stored in steps of 22 mm, and the
+largest distance between a drawn point and the simulated one must stay under 15 mm.
+
+The browser draws and selects; it computes nothing physical. Its few helpers (ellipse axes, time score, curve index, and
+the reader that turns stored ranges back into points) are checked by `test:models` against Python oracle fixtures; it also
+recomputes the time score of every exported trial, checks all 29,280 recorded covariances are valid, and counts the
+returns of all 28,800 scans.
 
 ## Deploy
 
@@ -56,6 +71,5 @@ The data is committed, so the deployment does not need Python.
 
 ## Stack
 
-React, TypeScript and Vite. Charts are hand-drawn SVG using `d3-scale` and `d3-shape`. The page is set in Hanken
-Grotesk with Kalam for handwritten accents and Geist Mono for numbers, all bundled locally, on a laser-teal, ink and paper
-palette with a dark theme.
+React, TypeScript and Vite. The yard is drawn with three.js, which loads only when it is needed; the charts are hand-drawn
+SVG using `d3-scale` and `d3-shape`. The page is set in Atkinson Hyperlegible Next, bundled locally.
