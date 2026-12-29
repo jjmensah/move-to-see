@@ -570,19 +570,21 @@ def evidence(out, test_result):
 # ------------------------------------------
 # manifest
 # ------------------------------------------
-# Lists every data file with its hash and size, and checks the size budget.
+# Lists every data file with its hash and size, and checks the size budgets. The scans in *.bin are stored
+# compressed and fetched one trial at a time, so they have a budget of their own.
 def manifest():
     files = []
-    for path in sorted(DATA.rglob("*.json")):
+    for path in sorted([*DATA.rglob("*.json"), *DATA.rglob("*.bin")]):
         if path.name == "manifest.json":
             continue
         raw = path.read_bytes()
+        packed = path.suffix == ".bin"
         files.append(
             dict(
                 path=path.relative_to(DATA).as_posix(),
                 sha256=hashlib.sha256(raw).hexdigest(),
-                bytes=len(raw),
-                gzipBytes=len(gzip.compress(raw, mtime=0)),
+                bytes=len(gzip.decompress(raw)) if packed else len(raw),
+                gzipBytes=len(raw) if packed else len(gzip.compress(raw, mtime=0)),
             )
         )
     m = dict(
@@ -595,8 +597,10 @@ def manifest():
         decisionAvailable=(DATA / "decisions.json").exists(),
     )
     write(DATA / "manifest.json", m)
-    total = m["totalGzipBytes"] + len(gzip.compress(encode(m), mtime=0))
+    scans = sum(f["gzipBytes"] for f in files if f["path"].endswith(".bin"))
+    total = m["totalGzipBytes"] - scans + len(gzip.compress(encode(m), mtime=0))
     require(total <= 1_600_000, f"Data gzip budget exceeded: {total}")
+    require(scans <= 15_000_000, f"Scan budget exceeded: {scans}")
     families = {}
     for f in files + [
         dict(path="manifest.json", bytes=len(encode(m)), gzipBytes=len(gzip.compress(encode(m), mtime=0)))
@@ -606,7 +610,7 @@ def manifest():
         a[0] += f["bytes"]
         a[1] += f["gzipBytes"]
     print("Family bytes (raw / gzip):", json.dumps(families, sort_keys=True), flush=True)
-    print(f"Total gzip including manifest: {total:,} bytes", flush=True)
+    print(f"Total gzip including manifest: {total:,} bytes, and {scans:,} bytes of scans", flush=True)
     return families
 
 
