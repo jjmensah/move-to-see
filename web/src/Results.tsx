@@ -268,3 +268,199 @@ function Curve({ pairs, t, setT, label }: { pairs: Pair[]; t: number; setT: (t: 
   );
 }
 
+// ------------------------------------------
+// Trials
+// ------------------------------------------
+// Every trial of one condition as a column with a mark per robot,
+// sorted by the information-driven time. A slider under the chart
+// picks one, which can then be opened in the replay.
+function Trials({
+  data,
+  start,
+  onOpen,
+}: {
+  data: Data;
+  start: { condition: Cond; trial: number };
+  onOpen: (c: Cond, trial: number) => void;
+}) {
+  const [own, setOwn] = useState<{ condition: Cond; trial: number } | null>(null);
+  const { condition, trial } = own ?? start;
+  const order = useMemo(() => {
+    const at = (p: Pair, c: Ctrl) => (p.dwellStart[index(c)] === null ? 99 : p.timeScoreS[index(c)]);
+    return [...data.paired[condition]].sort(
+      (a, b) => at(a, "info") - at(b, "info") || at(a, "fixed") - at(b, "fixed") || a.trial - b.trial,
+    );
+  }, [data, condition]);
+  const place = order.findIndex(p => p.trial === trial);
+  const pair = order[place];
+  const pick = (i: number) => setOwn({ condition, trial: order[i].trial });
+
+  return (
+    <section className="trials plate" aria-labelledby="trials-title">
+      <div className="trials-head">
+        <h3 id="trials-title">Trial by trial</h3>
+        <WeatherPicker label="Results condition" value={condition} onPick={c => setOwn({ condition: c, trial })} />
+      </div>
+      <div className="trials-body">
+        <Columns order={order} place={place} onPick={pick} label={COND_DETAIL[condition]} />
+        <div className="trial-card" aria-live="polite">
+          <h4>
+            Trial {pair.trial} in {condition === "C4" ? "clear air, white box" : COND_NAME[condition].toLowerCase()}
+          </h4>
+          <dl>
+            {SHOWN.map(c => {
+              const i = index(c);
+              const never = pair.dwellStart[i] === null;
+              return (
+                <div key={c}>
+                  <dt>
+                    <Mark ctrl={c} />
+                    {CTRL_LABEL[c]}
+                  </dt>
+                  <dd>
+                    <b>{never ? "Never found" : `Found at ${fmtS(pair.timeScoreS[i])}`}</b>
+                    <span>{fmtM(pair.finalErrorM[i])} off at the end</span>
+                  </dd>
+                </div>
+              );
+            })}
+          </dl>
+          <button type="button" className="button solid" onClick={() => onOpen(condition, pair.trial)}>
+            Open in the replay
+          </button>
+        </div>
+      </div>
+      <details>
+        <summary>All {data.n} trials as a table</summary>
+        <div className="scroll" tabIndex={0} role="region" aria-label="Every trial">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Trial</th>
+                {SHOWN.map(c => (
+                  <th scope="col" key={c}>
+                    {CTRL_LABEL[c]}
+                  </th>
+                ))}
+                <th scope="col">
+                  <span className="sr-only">Replay</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.paired[condition].map(p => (
+                <tr key={p.trial} data-on={p.trial === trial || undefined}>
+                  <th scope="row">{p.trial}</th>
+                  {SHOWN.map(c => (
+                    <td key={c}>{p.dwellStart[index(c)] === null ? "Never found" : fmtS(p.timeScoreS[index(c)])}</td>
+                  ))}
+                  <td>
+                    <button
+                      type="button"
+                      aria-label={`Open trial ${p.trial} in the replay`}
+                      onClick={() => onOpen(condition, p.trial)}
+                    >
+                      Open
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </details>
+    </section>
+  );
+}
+
+// ------------------------------------------
+// Mark
+// ------------------------------------------
+// Each robot's mark: a disc, a square or a triangle.
+const SHAPE: Record<Ctrl, string> = {
+  info: "M-5 0a5 5 0 1 0 10 0a5 5 0 1 0 -10 0z",
+  fixed: "M-4.3 -4.3h8.6v8.6h-8.6z",
+  blind: "M0 -5.6 5.6 4.4h-11.2z",
+};
+const Mark = ({ ctrl }: { ctrl: Ctrl }) => (
+  <svg viewBox="-8 -8 16 16" width="18" height="18" aria-hidden="true">
+    <path d={SHAPE[ctrl]} fill={`var(--${ctrl})`} />
+  </svg>
+);
+
+// ------------------------------------------
+// Columns
+// ------------------------------------------
+// The chart behind the picker: lower is sooner, and the top row is
+// for runs that never found the box.
+function Columns({
+  order,
+  place,
+  onPick,
+  label,
+}: {
+  order: Pair[];
+  place: number;
+  onPick: (i: number) => void;
+  label: string;
+}) {
+  const [ref, width] = useWidth();
+  const height = 330,
+    m = { l: 50, r: 6, t: 20, b: 14 };
+  const step = (width - m.l - m.r) / order.length;
+  const x = (i: number) => m.l + step * (i + 0.5);
+  const y = scaleLinear()
+    .domain([0, END])
+    .range([height - m.b, m.t + 34]);
+  const at = (p: Pair, c: Ctrl) => (p.dwellStart[index(c)] === null ? m.t : y(p.timeScoreS[index(c)]));
+  const small = Math.min(1, step / 13);
+  return (
+    <div className="columns" ref={ref}>
+      {width > 0 && (
+        <>
+          <svg width={width} height={height} role="img" aria-label={`${label}: the time of each robot in every trial`}>
+            {[0, 10, 20, 30].map(v => (
+              <g key={v}>
+                <line className="grid" x1={m.l} x2={width - m.r} y1={y(v)} y2={y(v)} />
+                <text x={m.l - 9} y={y(v)} dy="0.34em" textAnchor="end">
+                  {v === 30 ? "30 s" : v}
+                </text>
+              </g>
+            ))}
+            <text x={m.l - 9} y={m.t} dy="0.34em" textAnchor="end">
+              Never
+            </text>
+            <rect className="here" x={x(place) - step / 2 - 2} y="0" width={step + 4} height={height} rx="6" />
+            {order.map((p, i) => {
+              const ys = CTRLS.map(c => at(p, c));
+              return (
+                <g key={p.trial}>
+                  <line className="stem" x1={x(i)} x2={x(i)} y1={Math.min(...ys)} y2={Math.max(...ys)} />
+                  {[...SHOWN].reverse().map(c => (
+                    <path
+                      key={c}
+                      d={SHAPE[c]}
+                      fill={`var(--${c})`}
+                      transform={`translate(${x(i)} ${at(p, c)}) scale(${i === place ? Math.max(1, small * 1.25) : small})`}
+                    />
+                  ))}
+                </g>
+              );
+            })}
+          </svg>
+          <input
+            type="range"
+            min={0}
+            max={order.length - 1}
+            value={place}
+            style={{ left: m.l, width: width - m.l - m.r }}
+            aria-label="Trial, from the soonest to the latest"
+            aria-valuetext={`Trial ${order[place].trial}`}
+            onChange={e => onPick(Number(e.target.value))}
+          />
+        </>
+      )}
+    </div>
+  );
+}
+
