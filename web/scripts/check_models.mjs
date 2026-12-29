@@ -2,8 +2,9 @@
 // ==========================================================
 // web/scripts/check_models.mjs
 // ==========================================================
-// Checks the browser helpers against Python. Node 26 imports the same
-// TypeScript files the page uses.
+// Checks the browser helpers against Python, every exported file
+// against the recorded trials, and the page's colours against the
+// yard's. Node imports the same TypeScript files the page uses.
 //
 //   npm run test:models
 
@@ -13,6 +14,7 @@ import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
 import { ellipse } from "../src/lib/geometry.ts";
 import { dwellStart, timeScore, sensorIndex } from "../src/lib/metrics.ts";
+import { LOOKS } from "../src/scene/look.ts";
 
 // ------------------------------------------
 // Helpers
@@ -89,6 +91,22 @@ assert.equal(controllers, 480);
 assert.equal(ellipses, 29280);
 
 // ------------------------------------------
+// Colours
+// ------------------------------------------
+// The haze of every weather is the same in the styles as in the yard,
+// or a seam would show where the first screen ends.
+const css = readFileSync(resolve(web, "src/styles/tokens.css"), "utf8");
+const haze = selector => {
+  const at = css.indexOf(`${selector} {`);
+  return at < 0 ? null : (css.slice(at, css.indexOf("}", at)).match(/--haze: (#[0-9a-f]{6})/)?.[1] ?? null);
+};
+for (const [theme, weathers] of Object.entries(LOOKS)) {
+  const base = theme === "light" ? ":root" : ':root[data-theme="dark"]';
+  for (const [condition, look] of Object.entries(weathers))
+    assert.equal(haze(`${base}[data-weather="${condition}"]`) ?? haze(base), look.haze, `${theme} ${condition}`);
+}
+
+// ------------------------------------------
 // Report
 // ------------------------------------------
 // One line per group of checks.
@@ -96,3 +114,4 @@ console.log(`PASS: ${cases.length} Python ellipse oracles; dwell/time boundary c
 console.log(
   `PASS: ${replays} replay files, ${controllers} controller records, ${ellipses} covariances; all dwellStart/timeScoreS match.`,
 );
+console.log("PASS: 8 haze colours in step with the yard.");
