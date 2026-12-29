@@ -128,3 +128,25 @@ def guesses(record):
     return np.array(drawn)
 
 
+# ------------------------------------------
+# decode
+# ------------------------------------------
+# The points a browser will draw from the export: one pose per beam, interpolated between the ends of the scan.
+def decode(code, pose, header):
+    rows, cols = header["rows"], header["columns"]
+    az = -header["fovRad"] / 2 + np.arange(cols) * header["fovRad"] / (cols - 1)
+    low, high = header["minElevationRad"], header["maxElevationRad"]
+    el = low + np.arange(rows) * (high - low) / (rows - 1)
+    el, az = np.repeat(el, cols), np.tile(az, rows)
+    u = np.arange(rows * cols) / (rows * cols - 1)
+    first, last = pose[:, None, :3], pose[:, None, 3:]
+    turn = (last[..., 2] - first[..., 2] + np.pi) % (2 * np.pi) - np.pi
+    x = first[..., 0] + (last[..., 0] - first[..., 0]) * u
+    y = first[..., 1] + (last[..., 1] - first[..., 1]) * u
+    a = first[..., 2] + turn * u + az
+    r = code * header["rangeStepM"]
+    return np.stack(
+        [x + r * np.cos(el) * np.cos(a), y + r * np.cos(el) * np.sin(a), header["sensorHeightM"] + r * np.sin(el)], -1
+    )
+
+
