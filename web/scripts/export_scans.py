@@ -93,3 +93,24 @@ def run(condition, controller, trial):
     return record, {k: np.array([s[k] for s in scans]) for k in scans[0]}
 
 
+# ------------------------------------------
+# verify
+# ------------------------------------------
+# Compares a rerun with the published replay, field by field and at the published precision.
+def verify(record, scans, published, name):
+    error = position_error(record.q_hat, record.q_true)
+    goals = [np.round(g, 5).tolist() if np.isfinite(g).all() else None for g in record.goals]
+    same = dict(
+        states=np.round(record.states[:, :3], 5).tolist() == published["states"],
+        mean=np.round(record.q_hat, 6).tolist() == published["mean"],
+        covXY=np.round(record.cov[:, [0, 0, 1], [0, 1, 1]], 10).tolist() == published["covXY"],
+        error=np.round(error, 7).tolist() == published["error"],
+        dwellStart=start(error) == published["dwellStart"],
+        goals=goals == published["goals"],
+        nDetected=scans["detected"].sum(axis=1).tolist() == published["nDetected"],
+        nTargetDetected=scans["target"].sum(axis=1).tolist() == published["nTargetDetected"],
+    )
+    different = [field for field, equal in same.items() if not equal]
+    require(not different, f"{name}: rerun differs from the published replay in {different}")
+
+
