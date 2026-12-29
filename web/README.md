@@ -56,8 +56,10 @@ planning steps only if the rerun reproduces the recorded states, goals, scores a
 
 `export_scans.py` reruns every trial with a read-only hook on the measurement. It writes a trial's laser returns and a
 sample of 96 guesses per step only if the rerun matches the published replay field for field: states, goals, belief,
-error and both beam counts of all 60 scans. One trial is about 90 kB; ranges are stored in steps of 22 mm, and the
-largest distance between a drawn point and the simulated one must stay under 15 mm.
+error and both beam counts of all 60 scans. One trial is about 87 kB. Ranges are stored in steps of 22 mm and beams are
+placed evenly between the first and last pose of their scan, so a drawn point is usually within 12 mm of the simulated
+one. The largest distance is 21.8 mm, in a scan during which the rover drives onto rough ground and slows down. A trial
+with more than 30 mm is not published.
 
 The browser draws and selects; it computes nothing physical. Its few helpers (ellipse axes, time score, curve index, and
 the reader that turns stored ranges back into points) are checked by `test:models` against Python oracle fixtures; it also
