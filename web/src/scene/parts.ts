@@ -172,3 +172,39 @@ export function gravel(world: World, material: MeshLambertMaterial): InstancedMe
   return mesh;
 }
 
+// ------------------------------------------
+// rover
+// ------------------------------------------
+// A small four-wheeled robot facing +x with its sensor 0.4 m up, as
+// in the simulation.
+export function rover(body: MeshLambertMaterial, dark: MeshLambertMaterial, light: MeshLambertMaterial): Group {
+  const group = new Group();
+  // The reader has to find the robots in any weather, so the haze skips
+  // them and they are drawn after the mist.
+  for (const m of [body, dark, light]) {
+    m.fog = false;
+    m.transparent = true;
+  }
+  const add = (geometry: BufferGeometry, material: MeshLambertMaterial) => {
+    const mesh = new Mesh(geometry, material);
+    mesh.castShadow = true;
+    mesh.renderOrder = 29;
+    group.add(mesh);
+    return mesh;
+  };
+  add(new RoundedBoxGeometry(0.56, 0.36, 0.13, 3, 0.05).translate(0, 0, 0.21), body);
+  const wheels: BufferGeometry[] = [];
+  for (const x of [-0.18, 0.18])
+    for (const y of [-0.215, 0.215]) wheels.push(new CylinderGeometry(0.105, 0.105, 0.085, 20).translate(x, y, 0.105));
+  wheels.push(new CylinderGeometry(0.03, 0.03, 0.1, 12).rotateX(Math.PI / 2).translate(-0.02, 0, 0.32));
+  wheels.push(new CylinderGeometry(0.097, 0.097, 0.026, 28).rotateX(Math.PI / 2).translate(-0.02, 0, 0.4));
+  add(mergeGeometries(wheels.map(g => g.toNonIndexed())), dark);
+  const puck = [
+    new CylinderGeometry(0.1, 0.1, 0.04, 28).rotateX(Math.PI / 2).translate(-0.02, 0, 0.367),
+    new CylinderGeometry(0.085, 0.1, 0.045, 28).rotateX(Math.PI / 2).translate(-0.02, 0, 0.435),
+    new BoxGeometry(0.02, 0.2, 0.035).translate(0.277, 0, 0.22),
+  ];
+  add(mergeGeometries(puck.map(g => g.toNonIndexed())), light);
+  return group;
+}
+
