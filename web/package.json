@@ -15,19 +15,22 @@
     "format": "prettier --write src scripts"
   },
   "dependencies": {
+    "@fontsource-variable/atkinson-hyperlegible-next": "^6.0.0",
     "@fontsource-variable/geist-mono": "^5.3.0",
     "@fontsource-variable/hanken-grotesk": "^5.3.0",
     "@fontsource/kalam": "^5.3.0",
     "d3-scale": "^4.0.3",
     "d3-shape": "^3.2.1",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "three": "^0.188.0"
   },
   "devDependencies": {
     "@types/d3-scale": "^4.0.9",
     "@types/d3-shape": "^3.2.0",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
+    "@types/three": "^0.188.0",
     "@vitejs/plugin-react": "^6.3.0",
     "playwright-core": "^1.65.1",
     "prettier": "^3.10.1",
