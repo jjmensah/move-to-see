@@ -20,9 +20,9 @@
 
 ---
 
-> **Try it:** the [interactive site](https://robot.josephjuniormensah.com) replays all 480 recorded trials, lets you
-> change the target, the fog and the sunlight to see what the sensor model predicts, and steps through the planner's
-> real choices. Its source is in [`web/`](web/).
+> **Try it:** the [interactive site](https://robot.josephjuniormensah.com) replays all 480 recorded trials in 3D with every
+> laser return, lets you change the target, the fog and the sunlight to see what the sensor model predicts, and steps
+> through the planner's real choices. Its source is in [`web/`](web/).
 
 A small rover carries an amplitude-modulated continuous-wave (AMCW) LiDAR and must find a **dark box hidden behind
 crates**, in clear air, in fog and in bright sunlight. A dark target returns little light, fog attenuates it, and sunlight
@@ -173,25 +173,25 @@ Every verdict is written up in [`docs/verification/results.md`](docs/verificatio
 
 ## The interactive site
 
-<p align="center"><a href="docs/images/site-hero.png"><img src="docs/images/site-hero.png" alt="The interactive site: the question, the headline numbers and the replay" width="820"></a></p>
+<p align="center"><a href="https://robot.josephjuniormensah.com"><img src="docs/images/site-hero.png" alt="The first screen of the interactive site: three rovers in a foggy yard in 3D, with the laser returns of the information-driven robot landing on the hidden box" width="820"></a></p>
 
-<p align="center"><a href="docs/images/site-replay.png"><img src="docs/images/site-replay.png" alt="The replay of a fog trial with all three controllers" width="820"></a></p>
+<p align="center"><a href="https://robot.josephjuniormensah.com/#results"><img src="docs/images/site-results.png" alt="The results on the interactive site: how many of 40 trials each robot had finished by 12 seconds, in clear air, fog and sunlight and with a white box" width="820"></a></p>
 
-The site in [`web/`](web/) is built with React, TypeScript and Vite, with hand-drawn SVG charts:
+The site in [`web/`](web/) is built with React, TypeScript and Vite, with three.js for the yard and hand-drawn SVG charts:
 
 | section | what you can do |
 | --- | --- |
-| How it works | the loop in three illustrated cards: scan, update, move |
-| Replay | pick any condition and trial, then play or scrub through all three robots, their beliefs and fields of view |
-| Sensor | move sliders for reflectivity, fog and sunlight and watch the detection range change |
-| Decision | step through three planning steps of a fog trial and click any viewpoint to see its score |
-| Results | see all 40 paired trials of a condition at once and open any of them in the replay |
-| Evidence | read every registered check, its criteria and its verdict |
+| Replay | pick any condition and trial and watch all three robots in 3D, with every laser return and the guesses behind each decision |
+| How it decides | follow one loop, scan, update and move, and press any spot the robot considered to see its score |
+| Sensor | move sliders for reflectivity, fog, sunlight and distance and watch how many beams come back |
+| Results | compare how many trials each robot has finished at any moment, and open any of the 160 trials in the replay |
+| Checks | read every registered check, its criteria and its verdict |
 
 [`web/scripts/build_data.py`](web/scripts/build_data.py) exports the replays, the sensor curves and the verification
 ledger, recomputes every statistic of the main comparison from the raw trial records, and stops if any differs from the
-registered results. [`web/scripts/export_decisions.py`](web/scripts/export_decisions.py) exports the planning steps only
-after checking that its rerun reproduces the recorded trial.
+registered results. [`web/scripts/export_decisions.py`](web/scripts/export_decisions.py) and
+[`web/scripts/export_scans.py`](web/scripts/export_scans.py) export the planning steps and the laser scans only after
+checking that their reruns reproduce the recorded trials.
 
 ## Repository layout
 
