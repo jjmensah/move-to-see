@@ -1,0 +1,113 @@
+/* ==========================================================
+   web/src/styles/stage.css
+   ==========================================================
+   The navigation and the first screen: the yard fills it, and the
+   panels float over it. From 1000 px the words and robots stand on
+   the left; below that everything is stacked. */
+
+/* ------------------------------------------
+   Navigation
+   ------------------------------------------ */
+.skip {
+  position: fixed;
+  z-index: 40;
+  top: 14px;
+  left: 14px;
+  padding: 12px 18px;
+  border-radius: 12px;
+  background: var(--ink);
+  color: var(--haze);
+  transform: translateY(-80px);
+}
+.skip:focus {
+  transform: none;
+}
+.nav {
+  position: fixed;
+  z-index: 30;
+  top: 12px;
+  left: 20px;
+  right: 20px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 56px;
+  padding: 0 6px 0 14px;
+  border-radius: 19px;
+}
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin-right: auto;
+  font-size: 18px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.brand svg {
+  width: 30px;
+  height: 30px;
+}
+.nav nav {
+  display: flex;
+}
+.nav nav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 13px;
+  border-radius: 13px;
+  color: var(--soft);
+  font-size: 16px;
+  font-weight: 520;
+  text-decoration: none;
+}
+.nav nav a:hover {
+  background: var(--well);
+  color: var(--ink);
+}
+.nav nav a[aria-current] {
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 7px;
+  text-decoration-color: currentColor;
+}
+.menu-button {
+  display: none;
+}
+@media (max-width: 899px) {
+  .nav {
+    left: 10px;
+    right: 10px;
+    top: 10px;
+  }
+  .menu-button {
+    display: inline-flex;
+    min-height: 44px;
+  }
+  .nav nav {
+    position: absolute;
+    top: 64px;
+    right: 0;
+    left: 0;
+    display: none;
+    flex-direction: column;
+    padding: 8px;
+    border-radius: 19px;
+    background: var(--pane-solid);
+    box-shadow:
+      0 0 0 1px var(--pane-rim),
+      0 30px 60px -30px var(--pane-shade);
+  }
+  .nav[data-open] nav {
+    display: flex;
+  }
+  .nav nav a {
+    min-height: 50px;
+    font-size: 18px;
+  }
+}
+
