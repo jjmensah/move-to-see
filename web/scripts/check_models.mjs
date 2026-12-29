@@ -12,8 +12,10 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
+import { gunzipSync } from "node:zlib";
 import { ellipse } from "../src/lib/geometry.ts";
 import { dwellStart, timeScore, sensorIndex } from "../src/lib/metrics.ts";
+import { readScans } from "../src/lib/scans.ts";
 import { LOOKS } from "../src/scene/look.ts";
 
 // ------------------------------------------
@@ -91,6 +93,56 @@ assert.equal(controllers, 480);
 assert.equal(ellipses, 29280);
 
 // ------------------------------------------
+// Scans
+// ------------------------------------------
+// Every trial's laser returns: as many per scan as the replay
+// recorded, both in all and from the box. For the first nine trials of
+// each condition, one return and one guess of every run are compared
+// with the simulated points. The exporter compares every return.
+const samples = Map.groupBy(read("tests/fixtures/scans.json"), s => `${s.condition}/${s.trial}`);
+const distance = (list, i, point) => Math.hypot(...point.map((v, a) => list[i * 3 + a] - v));
+let scans = 0,
+  points = 0,
+  worstReturn = 0,
+  worstGuess = 0;
+for (const condition of ["C1", "C2", "C3", "C4"]) {
+  const names = readdirSync(resolve(web, `public/data/scans/${condition}`)).filter(n => n.endsWith(".bin"));
+  assert.equal(names.length, 40, `${condition} has scans for ${names.length} of 40 trials`);
+  for (const name of names) {
+    const raw = gunzipSync(readFileSync(resolve(web, `public/data/scans/${condition}/${name}`)));
+    const { header, controllers: runs } = readScans(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength));
+    const replay = read(`public/data/replay/${condition}/${name.replace(".bin", ".json")}`);
+    assert.equal(header.condition, condition);
+    assert.equal(header.trial, replay.trial);
+    for (const [controller, run] of Object.entries(runs)) {
+      const recorded = replay.controllers[controller];
+      for (let k = 0; k < 60; k++) {
+        const [from, to] = [run.first[k], run.first[k + 1]];
+        assert.equal(to - from, recorded.nDetected[k]);
+        assert.equal(
+          run.target.slice(from, to).reduce((a, b) => a + b, 0),
+          recorded.nTargetDetected[k],
+        );
+        scans++;
+      }
+    }
+    for (const s of samples.get(`${condition}/${replay.trial}`) ?? []) {
+      const run = runs[s.controller];
+      const i = run.beam.indexOf(s.beam, run.first[s.scan]);
+      assert.ok(i >= 0 && i < run.first[s.scan + 1]);
+      assert.equal(Boolean(run.target[i]), s.target);
+      worstReturn = Math.max(worstReturn, distance(run.position, i, s.point));
+      const nearest = Array.from({ length: 96 }, (_, j) => distance(run.guesses, s.scan * 96 + j, s.guess));
+      worstGuess = Math.max(worstGuess, Math.min(...nearest));
+      points++;
+    }
+  }
+}
+assert.equal(scans, 28800);
+assert.equal(points, 9 * 4 * 3);
+assert.ok(worstReturn < 0.03 && worstGuess < 0.01, `${worstReturn} m, ${worstGuess} m`);
+
+// ------------------------------------------
 // Colours
 // ------------------------------------------
 // The haze of every weather is the same in the styles as in the yard,
@@ -114,4 +166,6 @@ console.log(`PASS: ${cases.length} Python ellipse oracles; dwell/time boundary c
 console.log(
   `PASS: ${replays} replay files, ${controllers} controller records, ${ellipses} covariances; all dwellStart/timeScoreS match.`,
 );
-console.log("PASS: 8 haze colours in step with the yard.");
+console.log(
+  `PASS: ${scans} scans match the recorded beam counts; returns within ${(1000 * worstReturn).toFixed(1)} mm and guesses within ${(1000 * worstGuess).toFixed(1)} mm of Python; 8 haze colours in step.`,
+);
