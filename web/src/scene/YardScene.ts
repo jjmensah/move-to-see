@@ -612,4 +612,54 @@ export class YardScene {
     }
     this.drawLaser(replay, t, step);
   }
+
+  // ------------------------------------------
+  // drawLaser
+  // ------------------------------------------
+  // The returns so far, the latest scan's beams and the guesses of
+  // the robot in focus.
+  private drawLaser(replay: Replay, t: number, step: number) {
+    const s = this.cloudOf,
+      on = this.view.shown[this.view.focus];
+    this.returns.visible = this.beams.visible = Boolean(s) && on;
+    this.guesses.visible = Boolean(s) && on && this.view.belief;
+    if (!s) return;
+    this.returns.material.uniforms.uTime.value = t + 1e-4;
+    if (step - 1 !== this.beamScan) {
+      this.beamScan = step - 1;
+      this.beams.geometry.dispose();
+      this.beams.geometry = this.beamGeometry(s, this.beamScan);
+    }
+    const age = Math.min(1, t / replay.dt - step);
+    this.beams.material.uniforms.uAlpha.value = mix(1, 0.45, Math.max(0, age));
+    if (step !== this.guessStep) {
+      this.guessStep = step;
+      const n = this.scans!.header.guesses * 3;
+      const g = new BufferGeometry();
+      g.setAttribute("position", new BufferAttribute(s.guesses.subarray(step * n, (step + 1) * n), 3));
+      this.guesses.geometry.dispose();
+      this.guesses.geometry = g;
+    }
+  }
+
+  // ------------------------------------------
+  // beamGeometry
+  // ------------------------------------------
+  // One line per return of a scan. Beams that hit the box are strong,
+  // the rest only hint at the sweep.
+  private beamGeometry(s: Scans, scan: number): BufferGeometry {
+    const g = new BufferGeometry();
+    if (scan < 0) return g;
+    const [a, b] = [s.first[scan], s.first[scan + 1]];
+    const position = new Float32Array((b - a) * 6),
+      strength = new Float32Array((b - a) * 2);
+    for (let i = a; i < b; i++) {
+      position.set(s.sensor.subarray(scan * 3, scan * 3 + 3), (i - a) * 6);
+      position.set(s.position.subarray(i * 3, i * 3 + 3), (i - a) * 6 + 3);
+      strength.fill(s.target[i] ? 0.85 : 0.07, (i - a) * 2, (i - a) * 2 + 2);
+    }
+    g.setAttribute("position", new BufferAttribute(position, 3));
+    g.setAttribute("strength", new BufferAttribute(strength, 1));
+    return g;
+  }
 }
