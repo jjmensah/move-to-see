@@ -125,3 +125,41 @@ export function WeatherIcon({ condition }: { condition: Cond }) {
   );
 }
 
+// ------------------------------------------
+// WeatherPicker
+// ------------------------------------------
+// The four tested conditions as one row of buttons.
+export function WeatherPicker({
+  label,
+  value,
+  onPick,
+}: {
+  label: string;
+  value: Cond | null;
+  onPick: (c: Cond) => void;
+}) {
+  return (
+    <div className="picker weather" role="group" aria-label={label}>
+      {CONDS.map(c => (
+        <button key={c} type="button" aria-pressed={c === value} onClick={() => onPick(c)}>
+          <WeatherIcon condition={c} />
+          <span>{COND_NAME[c]}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+// ------------------------------------------
+// PathSample
+// ------------------------------------------
+// A short piece of a robot's line: solid, dashed or dotted, as drawn
+// in the yard.
+export function PathSample({ ctrl }: { ctrl: Ctrl }) {
+  const dash = { info: undefined, blind: "8 5", fixed: "2.5 3.5" }[ctrl];
+  return (
+    <svg className="path-sample" viewBox="0 0 34 10" width="34" height="10" aria-hidden="true">
+      <path d="M1 5h32" stroke={`var(--${ctrl})`} strokeWidth="5" strokeDasharray={dash} />
+    </svg>
+  );
+}
