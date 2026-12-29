@@ -47,6 +47,8 @@ RANGE_STEP = 0.022
 MAX_POINT_ERROR = 0.03
 #: Particles kept from the belief at each step.
 GUESSES = 96
+#: The first trials of each condition also keep exact points, to check the browser's decoder against.
+SAMPLED = 9
 
 
 # ------------------------------------------
@@ -155,8 +157,8 @@ def decode(code, pose, header):
 # ------------------------------------------
 # export
 # ------------------------------------------
-# Reruns, verifies and writes one trial. Returns its size, the largest decoding error and one exact point
-# per controller that checks the browser's decoder.
+# Reruns, verifies and writes one trial. Returns its size, the largest decoding error and, for the sampled
+# trials, one exact point per controller.
 def export(job):
     from mts.config import RASTER, RobotConfig
     from mts.world import yard
@@ -231,7 +233,7 @@ def export(job):
     tmp = path.with_suffix(".tmp")
     tmp.write_bytes(gzip.compress(b"".join(parts), 9, mtime=0))
     tmp.replace(path)
-    return condition, trial, path.stat().st_size, worst, samples, time.perf_counter() - began
+    return condition, trial, path.stat().st_size, worst, samples if trial < SAMPLED else [], time.perf_counter() - began
 
 
 # ------------------------------------------
@@ -258,7 +260,7 @@ def main():
     samples = {sample_key(s): s for s in (read(part) if part.exists() else [])}
     known = {(condition, trial) for condition, trial, _ in samples}
     jobs = [(c, t) for t in args.trials for c in args.conditions]
-    todo = [j for j in jobs if args.force or not scan_path(*j).exists() or j not in known]
+    todo = [j for j in jobs if args.force or not scan_path(*j).exists() or (j[1] < SAMPLED and j not in known)]
     print(f"{len(jobs)} trials, {len(jobs) - len(todo)} already exported, {len(todo)} to run", flush=True)
     worst = 0.0
     with ProcessPoolExecutor(args.workers) as pool:
