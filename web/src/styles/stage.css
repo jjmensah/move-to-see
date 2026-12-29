@@ -220,7 +220,7 @@
     0 0 2px var(--haze);
 }
 .yard-labels [data-id="search"] i {
-  color: var(--search);
+  color: color-mix(in srgb, var(--search) 80%, var(--ink));
 }
 .yard-labels [data-id="rough"] i {
   transform: translate(-50%, 6px);
