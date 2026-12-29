@@ -310,3 +310,172 @@ table {
   }
 }
 
+/* ------------------------------------------
+   Buttons
+   ------------------------------------------ */
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 18px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: none;
+  font-size: 16px;
+  font-weight: 560;
+  line-height: 1.2;
+  text-decoration: none;
+  transition: background-color 160ms ease;
+}
+.button:hover {
+  background-color: var(--well);
+}
+.button.glass {
+  border: 0;
+  background: var(--sheen), var(--pane);
+}
+.button.glass:hover {
+  background: var(--pane-solid);
+}
+.button.solid {
+  border-color: transparent;
+  background: var(--ink);
+  color: var(--haze);
+}
+.button.solid:hover {
+  background: color-mix(in srgb, var(--ink) 86%, var(--haze));
+}
+.icon-button {
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: var(--soft);
+  transition: background-color 160ms ease;
+}
+.icon-button:hover {
+  background: var(--well);
+  color: var(--ink);
+}
+
+/* ------------------------------------------
+   Pickers
+   ------------------------------------------
+   One choice out of a few: a sunken track with the chosen button
+   raised in ink. */
+.picker {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 15px;
+}
+.picker:not(.glass) {
+  background: var(--well);
+}
+.picker button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 38px;
+  padding: 0 13px;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: var(--soft);
+  font-size: 15.5px;
+  font-weight: 540;
+  line-height: 1;
+  white-space: nowrap;
+  transition:
+    background-color 160ms ease,
+    color 160ms ease;
+}
+.picker button:not(:disabled, [aria-pressed="true"]):hover {
+  background: var(--well);
+  color: var(--ink);
+}
+.picker button[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--haze);
+}
+.picker button:focus-visible {
+  outline-offset: 1px;
+}
+/* High-contrast modes drop backgrounds, and with them the choice. */
+@media (forced-colors: active) {
+  .picker button[aria-pressed="true"] {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+  }
+}
+@media (pointer: coarse) {
+  .picker button {
+    min-height: 44px;
+  }
+}
+
+/* ------------------------------------------
+   Sliders
+   ------------------------------------------ */
+input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 44px;
+  margin: 0;
+  background: none;
+  cursor: pointer;
+}
+input[type="range"]::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--well-strong);
+}
+input[type="range"]::-moz-range-track {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--well-strong);
+}
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 24px;
+  height: 24px;
+  margin-top: -9px;
+  border: 3px solid var(--pane-solid);
+  border-radius: 50%;
+  background: var(--ink);
+  box-shadow: 0 1px 4px var(--pane-shade);
+}
+input[type="range"]::-moz-range-thumb {
+  width: 18px;
+  height: 18px;
+  border: 3px solid var(--pane-solid);
+  border-radius: 50%;
+  background: var(--ink);
+  box-shadow: 0 1px 4px var(--pane-shade);
+}
+input[type="range"]:focus-visible {
+  outline: none;
+}
+input[type="range"]:focus-visible::-webkit-slider-thumb {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+input[type="range"]:focus-visible::-moz-range-thumb {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+input[type="checkbox"] {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--ink);
+}
