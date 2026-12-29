@@ -1,9 +1,11 @@
 // ==========================================================
 // web/src/data.ts
 // ==========================================================
-// Types of the JSON files in public/data/, written by scripts/build_data.py
-// and scripts/export_decisions.py, with the loader and formatters. Everything
-// physical is computed in Python; the browser only selects, formats and draws.
+// Types of the files in public/data/, written by the Python scripts
+// in scripts/, with the loaders and formatters. Everything physical
+// is computed in Python; the browser selects, formats and draws.
+
+import { readScans, type TrialScans } from "./lib/scans";
 
 // ------------------------------------------
 // Shared types
@@ -13,32 +15,41 @@ export type Cond = "C1" | "C2" | "C3" | "C4";
 export type Ctrl = "info" | "blind" | "fixed";
 export type V2 = [number, number];
 export type V3 = [number, number, number];
-export type Rect = [number, number, number, number]; // xmin, xmax, ymin, ymax
+type Rect = [number, number, number, number]; // xmin, xmax, ymin, ymax
 
 // ------------------------------------------
 // Conditions and controllers
 // ------------------------------------------
-// Display order and the words used for each controller.
+// CTRLS is the order of every recorded triple; SHOWN is the order on
+// the page. The names of the controllers are those of the report.
 export const CONDS: Cond[] = ["C1", "C2", "C3", "C4"];
 export const CTRLS: Ctrl[] = ["info", "blind", "fixed"];
+export const SHOWN: Ctrl[] = ["info", "fixed", "blind"];
+
+export const COND_NAME: Record<Cond, string> = { C1: "Clear air", C2: "Fog", C3: "Sunlight", C4: "White box" };
+export const COND_DETAIL: Record<Cond, string> = {
+  C1: "Black box in clear air",
+  C2: "Black box in fog",
+  C3: "Black box in full sun",
+  C4: "White box in clear air",
+};
 
 export const CTRL_LABEL: Record<Ctrl, string> = {
   info: "Information-driven",
   blind: "Physics-blind",
   fixed: "Fixed route",
 };
-export const CTRL_SHORT: Record<Ctrl, string> = { info: "Info", blind: "Blind", fixed: "Fixed" };
 export const CTRL_NOTE: Record<Ctrl, string> = {
-  info: "Plans each move with the full sensor physics.",
-  blind: "Same planner, but assumes every visible point is seen.",
-  fixed: "Drives a preset inspection loop.",
+  info: "Predicts what its laser would pick up from each spot, then goes to the best one.",
+  blind: "Plans the same way, but assumes its laser picks up everything in view.",
+  fixed: "Drives one set loop around the yard.",
 };
 
 // ------------------------------------------
 // World
 // ------------------------------------------
 // The yard, the fixed route and the four conditions (world.json).
-export type ConditionInfo = { label: string; rho: number; visibilityM: number; sun: number };
+type ConditionInfo = { label: string; rho: number; visibilityM: number; sun: number };
 
 export type World = {
   version: 1;
@@ -143,7 +154,7 @@ export type Decisions = {
 // Results
 // ------------------------------------------
 // Paired time scores, summaries and the registered tests (results.json).
-export type Summary = {
+type Summary = {
   n: number;
   successCount: number;
   successRate: number;
@@ -230,18 +241,11 @@ export type Evidence = {
 };
 
 // ------------------------------------------
-// Manifest
-// ------------------------------------------
-// File list and sizes of the data (manifest.json).
-export type Manifest = { version: 1; decisionAvailable: boolean; totalGzipBytes: number };
-
-// ------------------------------------------
 // load
 // ------------------------------------------
 // Fetches a data file once; a failed request is forgotten so a retry refetches.
 const cache = new Map<string, Promise<unknown>>();
 
-/** Fetch a data file once; a failed request is forgotten so a retry refetches. */
 export function load<T>(path: string): Promise<T> {
   let p = cache.get(path) as Promise<T> | undefined;
   if (!p) {
@@ -259,12 +263,36 @@ export function load<T>(path: string): Promise<T> {
 // replayPath
 // ------------------------------------------
 // Path of one trial's replay file.
-export const replayPath = (c: Cond, trial: number) => `replay/${c}/${String(trial).padStart(2, "0")}.json`;
+const file = (c: Cond, trial: number) => `${c}/${String(trial).padStart(2, "0")}`;
+export const replayPath = (c: Cond, trial: number) => `replay/${file(c, trial)}.json`;
+
+// ------------------------------------------
+// loadScans
+// ------------------------------------------
+// Fetches and unpacks one trial's laser returns. Unpacked they take
+// about 5 MB, so only the last few trials are kept.
+const scanCache = new Map<string, Promise<TrialScans>>();
+
+export function loadScans(c: Cond, trial: number): Promise<TrialScans> {
+  const key = file(c, trial);
+  let p = scanCache.get(key);
+  if (!p) {
+    p = fetch(`data/scans/${key}.bin`).then(async r => {
+      if (!r.ok || !r.body) throw new Error(`scans/${key}: HTTP ${r.status}`);
+      const raw = r.body.pipeThrough(new DecompressionStream("gzip"));
+      return readScans(await new Response(raw).arrayBuffer());
+    });
+    p.catch(() => scanCache.delete(key));
+    scanCache.set(key, p);
+    if (scanCache.size > 6) scanCache.delete(scanCache.keys().next().value!);
+  }
+  return p;
+}
 
 // ------------------------------------------
 // Formatters
 // ------------------------------------------
-// Seconds, metres and p-values for display. Time scores are multiples of
+// Seconds and metres for display. Time scores are multiples of
 // 0.25 s, so two decimals are exact; lengths switch to mm below 0.1 m.
 export const fmtS = (s: number) => `${s < 0 ? "−" : ""}${Number(Math.abs(s).toFixed(2))} s`;
 
@@ -273,32 +301,3 @@ export function fmtM(m: number): string {
   if (m < 0.1) return `${(m * 1000).toFixed(m < 0.01 ? 1 : 0)} mm`;
   return `${m.toFixed(2)} m`;
 }
-
-export function fmtP(p: number): string {
-  if (p >= 0.001) return p.toFixed(4);
-  const [mant, exp] = p.toExponential(1).split("e");
-  return `${mant}×10${superscript(Number(exp))}`;
-}
-
-// ------------------------------------------
-// superscript
-// ------------------------------------------
-// Unicode superscript digits for exponents.
-const SUP: Record<string, string> = {
-  "-": "⁻",
-  "0": "⁰",
-  "1": "¹",
-  "2": "²",
-  "3": "³",
-  "4": "⁴",
-  "5": "⁵",
-  "6": "⁶",
-  "7": "⁷",
-  "8": "⁸",
-  "9": "⁹",
-};
-const superscript = (n: number) =>
-  String(n)
-    .split("")
-    .map(c => SUP[c] ?? c)
-    .join("");
