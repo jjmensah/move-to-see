@@ -384,4 +384,65 @@ export class YardScene {
       (w.frame.material as MeshBasicMaterial).color.set(look.edge);
     }
   }
+
+  // ------------------------------------------
+  // setReplay
+  // ------------------------------------------
+  // Loads a trial's paths. The returns follow once they arrive.
+  setReplay(replay: Replay) {
+    this.replay = replay;
+    this.setScans(null);
+    const [x, y, z] = replay.qTrue;
+    const below = z - this.world.targetHalf[2];
+    this.box.position.set(x, y, z);
+    this.drop.position.set(x, y, below / 2);
+    this.drop.scale.z = Math.max(below, 0.001);
+    for (const c of CTRLS) {
+      const mesh = this.robots[c].path;
+      mesh.geometry.dispose();
+      mesh.geometry = ribbon(replay.controllers[c].states, 0.075, 0.01 + CTRLS.indexOf(c) * 0.002, replay.dt);
+    }
+  }
+
+  // ------------------------------------------
+  // setScans
+  // ------------------------------------------
+  // Hands over the trial's laser returns, or clears them.
+  setScans(scans: TrialScans | null) {
+    this.scans = scans;
+    this.applyFocus();
+  }
+
+  setView(view: SceneView) {
+    this.view = view;
+    this.applyFocus();
+  }
+
+  // ------------------------------------------
+  // applyFocus
+  // ------------------------------------------
+  // Points the returns and guesses at the robot in focus.
+  private applyFocus() {
+    const { focus } = this.view;
+    const scans = this.scans?.controllers[focus] ?? null;
+    if (scans !== this.cloudOf) {
+      this.cloudOf = scans;
+      const g = new BufferGeometry();
+      if (scans) {
+        g.setAttribute("position", new BufferAttribute(scans.position, 3));
+        g.setAttribute("time", new BufferAttribute(scans.time, 1));
+        g.setAttribute("target", new BufferAttribute(Float32Array.from(scans.target), 1));
+      }
+      this.returns.geometry.dispose();
+      this.returns.geometry = g;
+      this.beamScan = -2;
+      this.guessStep = -1;
+    }
+    const color = screen(ROBOT_COLOR[this.theme][focus]);
+    const u = this.returns.material.uniforms;
+    u.uFresh.value.copy(color);
+    u.uOld.value.copy(color).lerp(screen(this.theme === "dark" ? "#cfdde5" : "#31454f"), 0.45);
+    this.guesses.material.uniforms.uColor.value.copy(color);
+    this.beams.material.uniforms.uColor.value.copy(color);
+  }
 }
