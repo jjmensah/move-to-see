@@ -137,3 +137,22 @@ function returns(view: DataView, h: ScanHeader, poses: number, ranges: number, f
   };
 }
 
+// ------------------------------------------
+// guesses
+// ------------------------------------------
+// Scales each byte back to metres. x is stored as differences.
+function guesses(bytes: Uint8Array, h: ScanHeader): Float32Array {
+  const out = new Float32Array(bytes.length);
+  const n = h.guesses;
+  for (let k = 0; k <= h.steps; k++) {
+    let x = 0;
+    for (let j = 0; j < n; j++) {
+      const at = k * 3 * n + j;
+      x = (x + bytes[at]) & 255;
+      const code = [x, bytes[at + n], bytes[at + 2 * n]];
+      for (let axis = 0; axis < 3; axis++)
+        out[(k * n + j) * 3 + axis] = h.guessLowM[axis] + (code[axis] / 255) * (h.guessHighM[axis] - h.guessLowM[axis]);
+    }
+  }
+  return out;
+}
