@@ -3,11 +3,19 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="description" content="A robot with a simulated 3D LiDAR decides where to drive to find a dark target in fog and sunlight. Replay 480 recorded trials, change the sensor physics and inspect the planner's choices." />
-    <meta name="theme-color" content="#1fa39a" />
+    <title>Move to See</title>
+    <meta name="description" content="A rover with a simulated 3D laser scanner works out where to drive to find a dark box in fog and sunlight. Watch 480 recorded runs in 3D, change what the laser can see, and check the results." />
+    <meta property="og:title" content="Where should a robot drive to see?" />
+    <meta property="og:description" content="Watch three rovers look for a hidden box in fog, sunlight and clear air. 480 recorded runs, every laser return included." />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://robot.josephjuniormensah.com/" />
+    <meta property="og:image" content="https://robot.josephjuniormensah.com/og.jpg" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="theme-color" content="#e4e9e8" />
     <script>
-      // Resolve the theme before first paint (mirrors src/theme.ts).
+      // Resolve the theme and the weather before first paint (mirrors src/theme.ts and App.tsx).
       (function () {
+        var root = document.documentElement;
         var t = "light";
         try {
           var s = localStorage.getItem("mts-theme");
@@ -15,13 +23,13 @@
         } catch (e) {
           try { t = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"; } catch (e2) {}
         }
-        document.documentElement.dataset.theme = t;
-        document.documentElement.style.colorScheme = t;
-        document.querySelector('meta[name="theme-color"]').content = t === "dark" ? "#0f3b3a" : "#1fa39a";
+        var c = new URLSearchParams(location.search).get("condition");
+        root.dataset.theme = t;
+        root.dataset.weather = /^C[1-4]$/.test(c) ? c : "C2";
+        root.style.colorScheme = t;
       })();
     </script>
     <link rel="icon" href="./icon.svg" type="image/svg+xml" />
-    <title>Move to See</title>
   </head>
   <body>
     <div id="root"></div>
