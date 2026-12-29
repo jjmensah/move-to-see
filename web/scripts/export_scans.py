@@ -114,3 +114,17 @@ def verify(record, scans, published, name):
     require(not different, f"{name}: rerun differs from the published replay in {different}")
 
 
+# ------------------------------------------
+# guesses
+# ------------------------------------------
+# Evenly spaced draws from the weighted particles of every step, sorted by x. Uses no random numbers.
+def guesses(record):
+    drawn = []
+    for particles, weights in zip(record.extra["particles"], record.extra["weights"], strict=True):
+        edges = np.cumsum(weights)
+        at = (np.arange(GUESSES) + 0.5) / GUESSES * edges[-1]
+        sample = particles[np.minimum(np.searchsorted(edges, at), len(particles) - 1)]
+        drawn.append(sample[np.argsort(sample[:, 0], kind="stable")])
+    return np.array(drawn)
+
+
