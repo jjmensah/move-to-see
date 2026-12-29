@@ -801,3 +801,60 @@ code {
   }
 }
 
+/* ------------------------------------------
+   Limits and footer
+   ------------------------------------------ */
+.limits {
+  columns: 2;
+  column-gap: clamp(32px, 6vw, 96px);
+  margin-top: 40px;
+}
+.limits div {
+  break-inside: avoid;
+  padding-bottom: 28px;
+}
+.limits dt {
+  font-size: 19px;
+  font-weight: 620;
+  line-height: 1.3;
+}
+.limits dd {
+  margin-top: 6px;
+  color: var(--soft);
+}
+.footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px 40px;
+  max-width: 1280px;
+  margin: clamp(60px, 8vw, 110px) auto 0;
+  padding: 28px clamp(16px, 3.4vw, 44px) 44px;
+}
+.footer p {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  max-width: 66ch;
+  color: var(--soft);
+}
+.footer svg {
+  flex: none;
+  width: 36px;
+  height: 36px;
+}
+.footer ul {
+  display: flex;
+  gap: 24px;
+}
+.footer li a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+@media (max-width: 799px) {
+  .limits {
+    columns: 1;
+  }
+}
