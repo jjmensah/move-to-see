@@ -73,3 +73,102 @@ export function random(seed: number) {
   };
 }
 
+// ------------------------------------------
+// frameGeometry
+// ------------------------------------------
+// The twelve edges of a box as thin bars, so outlines keep a real
+// thickness on every screen.
+export function frameGeometry(size: [number, number, number], bar: number): BufferGeometry {
+  const [w, d, h] = size;
+  const bars: BufferGeometry[] = [];
+  for (const a of [-1, 1])
+    for (const b of [-1, 1]) {
+      bars.push(new BoxGeometry(w + bar, bar, bar).translate(0, (a * d) / 2, (b * h) / 2));
+      bars.push(new BoxGeometry(bar, d + bar, bar).translate((a * w) / 2, 0, (b * h) / 2));
+      bars.push(new BoxGeometry(bar, bar, h + bar).translate((a * w) / 2, (b * d) / 2, 0));
+    }
+  const merged = mergeGeometries(bars);
+  bars.forEach(g => g.dispose());
+  return merged;
+}
+
+// ------------------------------------------
+// ground
+// ------------------------------------------
+// The yard floor: a metre grid, soft shade where things stand on
+// it, and a fade into the haze outside the walls.
+export function ground(world: World, colors: { uLine: IUniform<Color>; uHaze: IUniform<Color> }) {
+  const [x0, x1, y0, y1] = world.arena;
+  const crates = world.boxes.slice(4).filter(b => b.lo[2] === 0);
+  const material = new MeshLambertMaterial();
+  material.onBeforeCompile = shader => {
+    Object.assign(shader.uniforms, colors, {
+      uArena: { value: new Vector4(x0, y0, x1, y1) },
+      uCrates: { value: crates.map(b => new Vector4(b.lo[0], b.lo[1], b.hi[0], b.hi[1])) },
+    });
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", "#include <common>\nvarying vec2 vFloor;")
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvFloor = (modelMatrix * vec4(position, 1.)).xy;");
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        "#include <common>",
+        /* glsl */ `#include <common>
+        varying vec2 vFloor;
+        uniform vec4 uArena;
+        uniform vec4 uCrates[${crates.length}];
+        uniform vec3 uLine, uHaze;
+        float gap(vec4 r) { return length(max(max(r.xy - vFloor, vFloor - r.zw), 0.)); }`,
+      )
+      .replace(
+        "#include <color_fragment>",
+        /* glsl */ `#include <color_fragment>
+        float outside = gap(uArena);
+        vec2 edge = min(vFloor - uArena.xy, uArena.zw - vFloor);
+        float inside = step(0., min(edge.x, edge.y));
+        vec2 cell = abs(fract(vFloor + .5) - .5) / fwidth(vFloor);
+        float line = 1. - min(min(cell.x, cell.y), 1.);
+        diffuseColor.rgb = mix(diffuseColor.rgb, uLine, line * .5 * inside);
+        float shade = inside * .22 * exp(-min(edge.x, edge.y) / .35);
+        for (int i = 0; i < ${crates.length}; i++) shade += .3 * exp(-gap(uCrates[i]) / .22);
+        diffuseColor.rgb *= 1. - min(shade, .5);`,
+      )
+      .replace(
+        "#include <fog_fragment>",
+        /* glsl */ `#include <fog_fragment>
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, uHaze, smoothstep(0., 7., outside));`,
+      );
+  };
+  const mesh = new Mesh(new PlaneGeometry(90, 90), material);
+  mesh.position.set((x0 + x1) / 2, (y0 + y1) / 2, 0);
+  mesh.receiveShadow = true;
+  return { mesh, material };
+}
+
+// ------------------------------------------
+// gravel
+// ------------------------------------------
+// Loose stones over the rough patch, where robots must slow down.
+export function gravel(world: World, material: MeshLambertMaterial): InstancedMesh {
+  const next = random(7);
+  const count = 340;
+  const mesh = new InstancedMesh(new IcosahedronGeometry(1, 0), material, count);
+  const m = new Matrix4(),
+    q = new Quaternion(),
+    axis = new Vector3();
+  for (let i = 0; i < count; i++) {
+    const [a, b, c, d] = world.rough[i % world.rough.length];
+    const r = 0.022 + 0.045 * next() ** 2;
+    axis.set(next() - 0.5, next() - 0.5, next() - 0.5).normalize();
+    q.setFromAxisAngle(axis, next() * Math.PI);
+    m.compose(
+      new Vector3(a + 0.05 + next() * (b - a - 0.1), c + 0.05 + next() * (d - c - 0.1), r * 0.35),
+      q,
+      new Vector3(r, r, r * 0.7),
+    );
+    mesh.setMatrixAt(i, m);
+  }
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
