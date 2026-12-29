@@ -93,3 +93,60 @@ export default function Dock({
   );
 }
 
+// ------------------------------------------
+// Timeline
+// ------------------------------------------
+// A native slider under a drawn track. The track follows the clock on
+// every frame; the slider moves in recorded steps.
+function Timeline({ world, clock, replay, step }: { world: World; clock: Clock; replay: Replay | null; step: number }) {
+  const root = useRef<HTMLDivElement>(null);
+  const time = useRef<HTMLSpanElement>(null);
+  const end = world.steps * world.dt;
+  useEffect(() => {
+    const show = () => {
+      root.current?.style.setProperty("--at", (clock.t / clock.end).toFixed(4));
+      if (time.current) time.current.textContent = `${clock.t.toFixed(1)} s`;
+    };
+    show();
+    return clock.paint(show);
+  }, [clock]);
+  return (
+    <>
+      <span className="time" ref={time} aria-hidden="true" />
+      <div className="timeline" ref={root}>
+        <input
+          type="range"
+          min={0}
+          max={world.steps}
+          step={1}
+          value={step}
+          disabled={!replay}
+          aria-label="Time"
+          aria-valuetext={`${fmtS(step * world.dt)} of ${fmtS(end)}`}
+          onChange={e => clock.seek(Number(e.target.value) * world.dt)}
+        />
+        <div className="track" aria-hidden="true">
+          <i className="fill" />
+          {replay &&
+            SHOWN.filter(c => replay.controllers[c].dwellStart !== null).map(c => (
+              <i
+                key={c}
+                className="mark"
+                data-ctrl={c}
+                title={`${CTRL_LABEL[c]} found it at ${fmtS(replay.controllers[c].timeScoreS)}`}
+                style={{ left: `${(100 * replay.controllers[c].timeScoreS) / end}%` }}
+              />
+            ))}
+          <i className="thumb" />
+        </div>
+        <div className="scale" aria-hidden="true">
+          {[0, 10, 20, 30].map(t => (
+            <span key={t} style={{ left: `${(100 * t) / end}%` }}>
+              {t === 30 ? "30 s" : t}
+            </span>
+          ))}
+        </div>
+      </div>
+    </>
+  );
+}
