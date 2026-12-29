@@ -78,3 +78,89 @@ const NIGHT: Look = {
   mist: 0,
 };
 
+// ------------------------------------------
+// LOOKS
+// ------------------------------------------
+// Every weather in both themes.
+export const LOOKS: Record<Theme, Record<Cond, Look>> = {
+  light: {
+    C1: DAY,
+    C2: {
+      ...DAY,
+      haze: "#e4e9e8",
+      ground: "#d6dddc",
+      line: "#aab7b8",
+      sky: "#ffffff",
+      sun: "#ffffff",
+      ambient: 2.5,
+      direct: 0.75,
+      near: -5,
+      far: 10,
+      mist: 1,
+    },
+    C3: {
+      ...DAY,
+      haze: "#f1efe9",
+      ground: "#eeeeea",
+      line: "#bdbab2",
+      stone: "#d2cfc7",
+      wall: "#f4f3ef",
+      crate: "#ffffff",
+      sky: "#dfeaf6",
+      bounce: "#e2e2de",
+      sun: "#fff4e2",
+      ambient: 1.55,
+      direct: 3.1,
+      from: [-1.15, -0.35, 0.95],
+      near: 4,
+      far: 26,
+    },
+    C4: DAY,
+  },
+  dark: {
+    C1: NIGHT,
+    C2: {
+      ...NIGHT,
+      haze: "#32444f",
+      ground: "#3c4f5a",
+      line: "#5c717d",
+      ambient: 2.3,
+      direct: 0.7,
+      near: -5,
+      far: 10,
+      mist: 1,
+    },
+    C3: {
+      ...NIGHT,
+      haze: "#23272e",
+      ground: "#474f58",
+      line: "#747b82",
+      stone: "#71777d",
+      wall: "#565e66",
+      crate: "#cfd2d3",
+      sky: "#a4b9d6",
+      bounce: "#39414b",
+      sun: "#ffe2bf",
+      ambient: 1.5,
+      direct: 2.7,
+      from: [-1.15, -0.35, 0.95],
+    },
+    C4: NIGHT,
+  },
+};
+
+// ------------------------------------------
+// ROBOT_COLOR
+// ------------------------------------------
+// Each controller's colour, as in the report's figures. They match
+// --info, --blind and --fixed in styles/tokens.css.
+export const ROBOT_COLOR: Record<Theme, Record<Ctrl, string>> = {
+  light: { info: "#1f5fbf", blind: "#e08a00", fixed: "#33434b" },
+  dark: { info: "#7db0ff", blind: "#ffb347", fixed: "#d3dee3" },
+};
+
+/** The region where the box may be. */
+export const SEARCH_COLOR: Record<Theme, string> = { light: "#c8322b", dark: "#ff8a7f" };
+
+/** The box itself: it reflects 5% of the light, or 90% as the white control. */
+export const BOX_COLOR = { black: "#10171b", white: "#ffffff" };
