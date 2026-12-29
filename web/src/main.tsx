@@ -6,7 +6,10 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";
-import "./styles.css";
+import "@fontsource-variable/atkinson-hyperlegible-next";
+import "./styles/tokens.css";
+import "./styles/stage.css";
+import "./styles/sections.css";
 
 // ------------------------------------------
 // Mount
