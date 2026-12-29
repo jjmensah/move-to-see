@@ -232,3 +232,45 @@ def export(job):
     return condition, trial, path.stat().st_size, worst, samples, time.perf_counter() - began
 
 
+# ------------------------------------------
+# sample_key
+# ------------------------------------------
+# Identifies a fixture point: one per condition, trial and controller.
+def sample_key(sample):
+    return sample["condition"], sample["trial"], sample["controller"]
+
+
+# ------------------------------------------
+# main
+# ------------------------------------------
+# Exports the requested trials in parallel, skipping finished ones unless --force is given, then refreshes
+# the decoder's fixture and the manifest once every trial is present.
+def main():
+    parser = argparse.ArgumentParser(description="Export every scan of the registered trials.")
+    parser.add_argument("--workers", type=int, default=6)
+    parser.add_argument("--trials", type=int, nargs="*", default=list(range(40)))
+    parser.add_argument("--conditions", nargs="*", default=list(CONDS), choices=CONDS)
+    parser.add_argument("--force", action="store_true", help="export again even if the file exists")
+    args = parser.parse_args()
+    part = FIXTURES / "scans.json"
+    samples = {sample_key(s): s for s in (read(part) if part.exists() else [])}
+    known = {(condition, trial) for condition, trial, _ in samples}
+    jobs = [(c, t) for t in args.trials for c in args.conditions]
+    todo = [j for j in jobs if args.force or not scan_path(*j).exists() or j not in known]
+    print(f"{len(jobs)} trials, {len(jobs) - len(todo)} already exported, {len(todo)} to run", flush=True)
+    worst = 0.0
+    with ProcessPoolExecutor(args.workers) as pool:
+        for n, done in enumerate(as_completed([pool.submit(export, j) for j in todo]), 1):
+            condition, trial, size, gap, points, seconds = done.result()
+            worst = max(worst, gap)
+            samples.update({sample_key(s): s for s in points})
+            write(part, [samples[k] for k in sorted(samples)])
+            print(f"{n}/{len(todo)} {condition}/{trial:02d}: {size:,} bytes, {seconds:.0f} s", flush=True)
+    if todo:
+        print(f"Every rerun matched its published replay; largest point error {1000 * worst:.1f} mm.", flush=True)
+    if all(scan_path(c, t).exists() for c in CONDS for t in range(40)):
+        manifest()
+
+
+if __name__ == "__main__":
+    main()
