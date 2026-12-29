@@ -548,4 +548,68 @@ export class YardScene {
   begin(now: number, instant: boolean) {
     this.startedAt = instant ? -1e9 : now;
   }
+
+  // ------------------------------------------
+  // draw
+  // ------------------------------------------
+  // Draws the trial at time t. Returns true while the weather or the
+  // first view is still changing, so the caller keeps drawing.
+  draw(t: number, now: number): boolean {
+    const clearing = this.startedAt === -1 ? 0 : ease((now - this.startedAt) / INTRO_MS);
+    this.place(this.distance * (1 + 0.07 * (1 - clearing)));
+    this.applyLook(this.blend(now), clearing);
+    this.mist.material.uniforms.uClock.value = now / 1000;
+    const facing = this.camera.position.clone().sub(this.centre).normalize();
+    for (const w of this.walls) {
+      const solid = 1 - Math.min(1, Math.max(0, (facing.dot(w.out) + 0.02) / 0.16));
+      w.mesh.material.opacity = solid;
+      w.mesh.visible = solid > 0.01;
+      (w.frame.material as MeshBasicMaterial).opacity = mix(0.13, 0.55, solid);
+    }
+    this.box.visible = this.drop.visible = this.view.truth;
+    if (this.replay) this.drawTrial(this.replay, t);
+    this.renderer.render(this.scene, this.camera);
+    return clearing < 1 || now - this.changedAt < WEATHER_MS;
+  }
+
+  // ------------------------------------------
+  // drawTrial
+  // ------------------------------------------
+  // Places the robots, guesses and laser data for one moment.
+  private drawTrial(replay: Replay, t: number) {
+    const last = this.world.steps;
+    const at = Math.min(last, Math.max(0, t / replay.dt));
+    const k = Math.min(last - 1, Math.floor(at)),
+      f = at - k;
+    const step = Math.min(last, Math.floor(at + 1e-6));
+    for (const c of CTRLS) {
+      const r = this.robots[c],
+        d = replay.controllers[c],
+        on = this.view.shown[c];
+      const [a, b] = [d.states[k], d.states[k + 1]];
+      const turn = Math.atan2(Math.sin(b[2] - a[2]), Math.cos(b[2] - a[2]));
+      r.group.position.set(mix(a[0], b[0], f), mix(a[1], b[1], f), 0);
+      r.group.rotation.z = a[2] + turn * f;
+      // All three start on the same spot: the one in focus covers the others.
+      r.group.scale.setScalar(c === this.view.focus ? 1 : 0.94);
+      r.group.visible = r.path.visible = on;
+      r.path.material.uniforms.uTime.value = t + 1e-4;
+      const [m0, m1] = [d.mean[Math.max(0, step - 1)], d.mean[step]];
+      const settle = Math.min(1, (at - step) / 0.35);
+      r.guess.position.set(mix(m0[0], m1[0], settle), mix(m0[1], m1[1], settle), mix(m0[2], m1[2], settle));
+      r.guess.visible = on && this.view.belief;
+      const sure = d.dwellStart === null ? Infinity : (d.dwellStart + this.world.dwellSamples - 1) * replay.dt;
+      r.guess.material.opacity = t >= sure ? 1 : 0.72;
+      // Nested sizes keep equal guesses apart.
+      r.guess.scale.setScalar((t >= sure ? 1.12 : 1) * NEST[c]);
+      const since = (t - sure) / 1.6;
+      r.pulse.visible = on && since >= 0 && since < 1;
+      if (r.pulse.visible) {
+        r.pulse.position.set(d.mean[step][0], d.mean[step][1], 0.012);
+        r.pulse.scale.setScalar(0.3 + 1.5 * ease(since));
+        r.pulse.material.opacity = 0.9 * (1 - since);
+      }
+    }
+    this.drawLaser(replay, t, step);
+  }
 }
