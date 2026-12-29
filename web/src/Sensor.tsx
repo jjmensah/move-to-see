@@ -160,3 +160,215 @@ function Hundred({ n }: { n: number }) {
   );
 }
 
+// ------------------------------------------
+// Curves
+// ------------------------------------------
+// The box in front of the sensor, the share of beams that come back
+// and the range noise, one above the other on one distance axis.
+const TOP = 92,
+  SHARE = [118, 268],
+  NOISE = [318, 418],
+  HEIGHT = 452;
+
+function Curves({
+  grid,
+  curve,
+  white,
+  cursor,
+  setCursor,
+  shade,
+  fog,
+  sun,
+}: {
+  grid: SensorGrid;
+  curve: SensorGrid["curves"][number];
+  white: SensorGrid["curves"][number];
+  cursor: number;
+  setCursor: (i: number) => void;
+  shade: number;
+  fog: number;
+  sun: number;
+}) {
+  const [ref, width] = useWidth();
+  const m = { l: 46, r: 26 };
+  const r = grid.rangeM,
+    far = r[r.length - 1];
+  const x = scaleLinear()
+    .domain([0, far])
+    .range([m.l, width - m.r]);
+  const share = scaleLinear().domain([0, 1]).range([SHARE[1], SHARE[0]]);
+  const noise = scaleLinear().domain([0, 0.1]).range([NOISE[1], NOISE[0]]).clamp(true);
+  const draw = (values: number[], y: (v: number) => number, c: typeof curve | null) =>
+    line<number>()
+      .defined((_, i) => c === null || c.pd[i] >= 0.5)
+      .x((_, i) => x(r[i]))
+      .y(y)(values) ?? "";
+  const at = x(r[cursor]);
+  const seen = curve.pd[cursor];
+  const half = curve.r50M <= far;
+  const follow = (e: PointerEvent<SVGSVGElement>) => {
+    if (e.pointerType === "touch" && e.type === "pointermove") return;
+    const px = e.clientX - e.currentTarget.getBoundingClientRect().left;
+    setCursor(nearest(r, x.invert(px)));
+  };
+  const grey = Math.round(16 + 239 * shade ** 0.75);
+  return (
+    <div className="curves" ref={ref}>
+      {width > 0 && (
+        <>
+          <svg
+            width={width}
+            height={HEIGHT}
+            role="img"
+            aria-label="Share of beams that come back, and range noise, against distance"
+            onPointerDown={follow}
+            onPointerMove={follow}
+          >
+            <defs>
+              <linearGradient id="beam" x1={x(0)} x2={at} gradientUnits="userSpaceOnUse">
+                <stop offset="0" stopColor="var(--ink)" stopOpacity="0.42" />
+                <stop offset="1" stopColor="var(--ink)" stopOpacity={0.04 + 0.3 * seen} />
+              </linearGradient>
+              <linearGradient id="murk" x1={x(0)} x2={x(far)} gradientUnits="userSpaceOnUse">
+                <stop offset="0" stopColor="var(--fog)" stopOpacity="0" />
+                <stop offset="1" stopColor="var(--fog)" stopOpacity={0.85 * fog} />
+              </linearGradient>
+              <radialGradient id="glare" cx="0.85" cy="0" r="1">
+                <stop offset="0" stopColor="var(--glare)" stopOpacity={0.85 * sun} />
+                <stop offset="1" stopColor="var(--glare)" stopOpacity="0" />
+              </radialGradient>
+            </defs>
+
+            <g>
+              <rect x={x(0)} y="0" width={width - x(0)} height={TOP - 4} rx="10" fill="url(#glare)" />
+              <path d={`M${x(0) - 4} 46 L${at} 12 V78 Z`} fill="url(#beam)" />
+              <rect
+                x={at}
+                y="12"
+                width="25"
+                height="66"
+                rx="3"
+                fill={`rgb(${grey} ${grey} ${grey})`}
+                stroke="var(--box-line)"
+                strokeWidth="1.5"
+              />
+              <rect x={x(0)} y="0" width={width - x(0)} height={TOP - 4} rx="10" fill="url(#murk)" />
+              <g transform={`translate(${x(0) - 22} 46)`}>
+                <rect x="-14" y="-9" width="30" height="18" rx="5" fill="var(--ink)" />
+                <circle r="6" fill="var(--haze)" />
+              </g>
+            </g>
+
+            <text className="title" x={m.l} y={SHARE[0] - 9}>
+              Beams that come back, out of 100
+            </text>
+            {[0, 0.5, 1].map(v => (
+              <g key={v}>
+                <line className="grid" x1={m.l} x2={width - m.r} y1={share(v)} y2={share(v)} />
+                <text x={m.l - 9} y={share(v)} dy="0.34em" textAnchor="end">
+                  {100 * v}
+                </text>
+              </g>
+            ))}
+            <path className="other" d={draw(white.pd, share, null)} />
+            <path className="curve" d={draw(curve.pd, share, null)} />
+            {half && <line className="drop" x1={x(curve.r50M)} x2={x(curve.r50M)} y1={share(0.5)} y2={share(0)} />}
+
+            <text className="title" x={m.l} y={NOISE[0] - 9}>
+              Range noise, in mm
+            </text>
+            {[0, 0.05, 0.1].map(v => (
+              <g key={v}>
+                <line className="grid" x1={m.l} x2={width - m.r} y1={noise(v)} y2={noise(v)} />
+                <text x={m.l - 9} y={noise(v)} dy="0.34em" textAnchor="end">
+                  {1000 * v}
+                </text>
+              </g>
+            ))}
+            <path className="other" d={draw(white.sigmaM, noise, white)} />
+            <path className="curve" d={draw(curve.sigmaM, noise, curve)} />
+
+            {[0, 1, 2, 3, 4, 5].map(v => (
+              <text key={v} x={x(v)} y={HEIGHT - 12} textAnchor="middle">
+                {v === 5 ? "5 m" : v}
+              </text>
+            ))}
+            <line className="cursor" x1={at} x2={at} y1="78" y2={NOISE[1]} />
+            {half && (
+              <text
+                className="strong"
+                x={x(curve.r50M) + (curve.r50M > far * 0.72 ? -10 : 10)}
+                y={share(0.5) - (curve.r50M > far * 0.72 ? -20 : 8)}
+                textAnchor={curve.r50M > far * 0.72 ? "end" : "start"}
+              >
+                half at {curve.r50M.toFixed(2)} m
+              </text>
+            )}
+            <circle className="here" cx={at} cy={share(seen)} r="6" />
+            {seen >= 0.5 && <circle className="here" cx={at} cy={noise(curve.sigmaM[cursor])} r="6" />}
+          </svg>
+          <input
+            type="range"
+            min={0}
+            max={r.length - 1}
+            value={cursor}
+            style={{ left: m.l - 12, width: width - m.l - m.r + 24 }}
+            aria-label="Distance to the box"
+            aria-valuetext={`${r[cursor].toFixed(2)} m, ${Math.round(100 * seen)} of 100 beams come back`}
+            onChange={e => setCursor(Number(e.target.value))}
+          />
+          <p className="legend">
+            <span>
+              <i className="solid" /> This box
+            </span>
+            <span>
+              <i className="dashed" /> White box in clear air
+            </span>
+            <span>Drag the box to change the distance.</span>
+          </p>
+        </>
+      )}
+    </div>
+  );
+}
+
+// ------------------------------------------
+// Slider
+// ------------------------------------------
+// A labelled slider over grid values, with a word at each end.
+function Slider({
+  label,
+  value,
+  ends,
+  max,
+  at,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  ends: [string, string];
+  max: number;
+  at: number;
+  onChange: (v: number) => void;
+}) {
+  return (
+    <label className="slider">
+      <span>
+        {label} <b className="num">{value}</b>
+      </span>
+      <input
+        type="range"
+        min={0}
+        max={max}
+        step={1}
+        value={at}
+        onChange={e => onChange(Number(e.target.value))}
+        aria-valuetext={value}
+      />
+      <small aria-hidden="true">
+        <span>{ends[0]}</span>
+        <span>{ends[1]}</span>
+      </small>
+    </label>
+  );
+}
