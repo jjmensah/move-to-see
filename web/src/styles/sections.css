@@ -115,3 +115,130 @@ th button {
   margin-top: 14px;
 }
 
+/* ------------------------------------------
+   How it decides
+   ------------------------------------------ */
+.story {
+  display: grid;
+  grid-template-columns: minmax(0, 1.42fr) minmax(300px, 1fr);
+  gap: clamp(28px, 4.4vw, 64px);
+  margin-top: 36px;
+}
+.story-map {
+  position: sticky;
+  top: 88px;
+  align-self: start;
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  margin: 0;
+  padding: 16px;
+}
+.story-map .yard-svg {
+  height: auto;
+  max-height: calc(100svh - 204px);
+  aspect-ratio: 658 / 490;
+}
+.spots {
+  --spot-low: rgb(255 255 255 / 0.75);
+}
+:root[data-theme="dark"] .spots {
+  --spot-low: rgb(236 242 244 / 0.1);
+}
+.spots circle {
+  cursor: pointer;
+}
+.story-steps > li {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: min(76svh, 640px);
+  opacity: 0.42;
+  transition: opacity 300ms ease;
+}
+.story-steps > li[data-on] {
+  opacity: 1;
+}
+.story-steps > li:first-child {
+  justify-content: flex-start;
+  padding-top: 12vh;
+}
+.story-steps h3 {
+  font-size: clamp(28px, 2.8vw, 38px);
+  letter-spacing: -0.02em;
+}
+.story-steps li > p {
+  margin-top: 12px;
+  color: var(--soft);
+  font-size: 18px;
+}
+.story-steps li > p b {
+  color: var(--ink);
+}
+.story-steps li > .note {
+  font-size: 15px;
+}
+.story-steps details {
+  margin-top: 10px;
+}
+.score {
+  margin-top: 20px;
+}
+.score dl {
+  display: grid;
+  gap: 10px;
+  margin: 10px 0 12px;
+}
+.score dl div {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px 12px;
+}
+.score dd {
+  font-weight: 640;
+  font-variant-numeric: tabular-nums;
+}
+.score i {
+  grid-column: 1 / -1;
+  height: 10px;
+  min-width: 2px;
+  border-radius: 3px;
+  background: var(--info);
+  transition: width 260ms var(--ease);
+}
+.score .cost i {
+  background: var(--faint);
+}
+.score .sum i {
+  background: var(--ink);
+}
+.score .button {
+  margin-top: 6px;
+}
+@media (max-width: 899px) {
+  .story {
+    display: block;
+  }
+  .story-map {
+    z-index: 2;
+    top: 76px;
+    padding: 8px 6px;
+    border-radius: 24px;
+    background: color-mix(in srgb, var(--pane-solid) 82%, transparent);
+    -webkit-backdrop-filter: blur(20px);
+    backdrop-filter: blur(20px);
+    gap: 4px;
+  }
+  .story-map .yard-svg {
+    max-height: 38svh;
+  }
+  .story-steps > li {
+    min-height: 0;
+    padding: 34px 4px 60px;
+    opacity: 1;
+  }
+  .story-steps > li:first-child {
+    padding-top: 34px;
+  }
+}
+

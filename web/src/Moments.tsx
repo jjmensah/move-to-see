@@ -311,3 +311,65 @@ function Spots({
   );
 }
 
+// ------------------------------------------
+// Score
+// ------------------------------------------
+// The sum behind one spot, drawn as two bars on a shared scale.
+function Score({
+  d,
+  now,
+  shown,
+  chosen,
+  onBack,
+}: {
+  d: Decisions;
+  now: Decision;
+  shown: Candidate;
+  chosen: Candidate;
+  onBack: () => void;
+}) {
+  const most = Math.log(d.supportSize);
+  const cost = d.lambda * shown.travelS;
+  const wide = (v: number) =>
+    `${(100 * Math.max(0, v)) / Math.max(most, ...now.candidates.map(c => c.informationNat))}%`;
+  const own = shown.id === chosen.id;
+  return (
+    <div className="score" aria-live="polite">
+      <h4>
+        {own ? "The chosen spot" : "The spot you picked"}, {shown.travelS.toFixed(1)} s away
+      </h4>
+      <dl>
+        <div>
+          <dt>Expects to learn</dt>
+          <dd>{shown.informationNat.toFixed(2)}</dd>
+          <i style={{ width: wide(shown.informationNat) }} />
+        </div>
+        <div className="cost">
+          <dt>
+            Cost of the drive ({d.lambda} × {shown.travelS.toFixed(1)} s)
+          </dt>
+          <dd>−{cost.toFixed(2)}</dd>
+          <i style={{ width: wide(cost) }} />
+        </div>
+        <div className="sum">
+          <dt>Score</dt>
+          <dd>{shown.scoreNat < 0 ? `−${Math.abs(shown.scoreNat).toFixed(2)}` : shown.scoreNat.toFixed(2)}</dd>
+          <i style={{ width: wide(shown.scoreNat) }} />
+        </div>
+      </dl>
+      {own ? (
+        <p className="note">
+          {now.goalKept
+            ? "It was already heading here, and no other spot was better by enough to change course."
+            : "The highest score at this moment."}{" "}
+          Learning is a lower bound, measured in nats: {most.toFixed(2)} would mean telling all {d.supportSize} test
+          positions apart perfectly.
+        </p>
+      ) : (
+        <button type="button" className="button" onClick={onBack}>
+          Back to the chosen spot
+        </button>
+      )}
+    </div>
+  );
+}
