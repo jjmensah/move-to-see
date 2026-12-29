@@ -1,434 +1,270 @@
 // ==========================================================
 // web/src/Results.tsx
 // ==========================================================
-// All paired trials of a condition, the success and time summaries, and the
-// registered tests H1 to H3.
+// The 480 recorded runs: how many had found the box by any moment,
+// every trial side by side, and the registered comparisons.
 
-import { useEffect, useId, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { scaleLinear } from "d3-scale";
 import {
   CONDS,
+  COND_DETAIL,
+  COND_NAME,
   CTRLS,
   CTRL_LABEL,
-  CTRL_SHORT,
+  SHOWN,
   fmtM,
-  fmtP,
   fmtS,
   load,
+  type Comparison,
   type Cond,
+  type Ctrl,
   type Pair,
-  type Results as ResultsData,
+  type Results as Data,
   type V2,
-  type World,
 } from "./data";
-import { useNarrow } from "./hooks";
+import Failed from "./Failed";
+import { useWidth } from "./hooks";
+import { PathSample, TickIcon, WeatherIcon, WeatherPicker } from "./Icons";
+
+const END = 30;
+const DASH: Record<Ctrl, string | undefined> = { info: undefined, blind: "8 5", fixed: "2.5 3.5" };
+const index = (c: Ctrl) => CTRLS.indexOf(c);
 
 // ------------------------------------------
-// Formatters
+// foundBy
 // ------------------------------------------
-// Intervals, percentages and verdict pills.
-const interval = (v: V2) => `[${fmtS(v[0])}, ${fmtS(v[1])}]`;
-const percent = (v: number) => `${(100 * v).toFixed(1)}%`;
-const verdict = (supported: boolean) => (
-  <span className={`verdict${supported ? "" : " no"}`}>{supported ? "supported" : "not supported"}</span>
-);
-
-// ------------------------------------------
-// jitter
-// ------------------------------------------
-// Spreads coincident marks sideways; the time coordinate stays exact.
-const jitter = (trial: number) => (((trial * 17) % 41) - 20) * 1.6;
-
-// ------------------------------------------
-// LAYOUT
-// ------------------------------------------
-// Chart geometry for wide screens and for phones, where the three columns
-// sit closer together so all of them fit without scrolling.
-const LAYOUT = {
-  wide: { w: 900, cols: [240, 470, 700], x0: 90, x1: 860, tick: 78, spread: 1.4 },
-  narrow: { w: 300, cols: [85, 170, 255], x0: 40, x1: 290, tick: 32, spread: 0.35 },
-};
-
-// ------------------------------------------
-// Triplets
-// ------------------------------------------
-// One line per trial joining its three controllers' time scores.
-function Triplets({
-  pairs,
-  selected,
-  select,
-}: {
-  pairs: Pair[];
-  selected: number | null;
-  select: (trial: number) => void;
-}) {
-  const id = useId();
-  const g = LAYOUT[useNarrow() ? "narrow" : "wide"];
-  const x = (i: number, trial: number) => g.cols[i] + jitter(trial) * g.spread;
-  const y = (seconds: number) => 48 + seconds * 8;
-  return (
-    <svg
-      className="chart"
-      viewBox={`0 0 ${g.w} 330`}
-      role="group"
-      aria-labelledby={`${id}-title ${id}-desc`}
-      style={{ maxWidth: 1080, marginInline: "auto" }}
-    >
-      <title id={`${id}-title`}>Paired time scores by controller</title>
-      <desc id={`${id}-desc`}>
-        Each line joins one trial's three controllers. Time runs from zero at the top to 30 seconds at the bottom.
-        Hollow squares mean not localized. Focus or activate a trial for its exact values; a table follows.
-      </desc>
-      <text x="8" y="16">
-        Time score (s)
-      </text>
-      <g className="grid">
-        {[0, 5, 10, 15, 20, 25, 30].map(t => (
-          <g key={t}>
-            <line x1={g.x0} x2={g.x1} y1={y(t)} y2={y(t)} />
-            <text x={g.tick} y={y(t) + 4} textAnchor="end">
-              {t}
-            </text>
-          </g>
-        ))}
-      </g>
-      {CTRLS.map((c, i) => (
-        <text key={c} className="label" x={g.cols[i]} y="36" textAnchor="middle" style={{ fill: `var(--${c})` }}>
-          {CTRL_SHORT[c]}
-        </text>
-      ))}
-      {pairs.map(p => {
-        const active = p.trial === selected;
-        const points = CTRLS.map(
-          (_, i) => `${x(i, p.trial)},${y(p.dwellStart[i] === null ? 30 : p.timeScoreS[i])}`,
-        ).join(" ");
-        return (
-          <g
-            key={p.trial}
-            role="button"
-            tabIndex={0}
-            aria-pressed={active}
-            aria-label={`Trial ${p.trial}: ${CTRLS.map((c, i) => `${CTRL_SHORT[c]} ${fmtS(p.timeScoreS[i])}${p.dwellStart[i] === null ? ", not localized" : ""}`).join("; ")}`}
-            onFocus={() => select(p.trial)}
-            onClick={() => select(p.trial)}
-            onKeyDown={e => {
-              if (e.key === "Enter" || e.key === " ") {
-                e.preventDefault();
-                select(p.trial);
-              }
-            }}
-            style={{ cursor: "pointer" }}
-          >
-            <polyline points={points} fill="none" stroke="transparent" strokeWidth="10" />
-            <polyline
-              points={points}
-              fill="none"
-              stroke={active ? "var(--ink)" : "var(--faint)"}
-              strokeWidth={active ? 2 : 0.7}
-              opacity={active ? 1 : 0.3}
-              pointerEvents="none"
-            />
-            {CTRLS.map((c, i) =>
-              p.dwellStart[i] === null ? (
-                <rect
-                  key={c}
-                  x={x(i, p.trial) - 3.5}
-                  y={y(30) - 3.5}
-                  width="7"
-                  height="7"
-                  fill="var(--surface)"
-                  stroke={`var(--${c})`}
-                  strokeWidth={active ? 2.5 : 1}
-                >
-                  <title>Not localized — 30 s time score</title>
-                </rect>
-              ) : (
-                <circle
-                  key={c}
-                  cx={x(i, p.trial)}
-                  cy={y(p.timeScoreS[i])}
-                  r={active ? 4.5 : 2.5}
-                  fill={`var(--${c})`}
-                />
-              ),
-            )}
-          </g>
-        );
-      })}
-      {pairs
-        .filter(p => p.trial === selected)
-        .map(p => (
-          <g key={`highlight-${p.trial}`} aria-hidden="true" pointerEvents="none">
-            <polyline
-              points={CTRLS.map(
-                (_, i) => `${x(i, p.trial)},${y(p.dwellStart[i] === null ? 30 : p.timeScoreS[i])}`,
-              ).join(" ")}
-              fill="none"
-              stroke="var(--ink)"
-              strokeWidth="2"
-            />
-            {CTRLS.map((c, i) =>
-              p.dwellStart[i] === null ? (
-                <rect
-                  key={c}
-                  x={x(i, p.trial) - 4}
-                  y={y(30) - 4}
-                  width="8"
-                  height="8"
-                  fill="var(--surface)"
-                  stroke={`var(--${c})`}
-                  strokeWidth="2.5"
-                />
-              ) : (
-                <circle
-                  key={c}
-                  cx={x(i, p.trial)}
-                  cy={y(p.timeScoreS[i])}
-                  r="4.5"
-                  fill={`var(--${c})`}
-                  stroke="var(--surface)"
-                />
-              ),
-            )}
-          </g>
-        ))}
-      <text x={g.w / 2 + 20} y="316" textAnchor="middle">
-        □ not localized · 30 s score
-      </text>
-    </svg>
-  );
-}
+// How many of a robot's trials had found the box by a time.
+const foundBy = (pairs: Pair[], c: Ctrl, t: number) =>
+  pairs.filter(p => p.dwellStart[index(c)] !== null && p.timeScoreS[index(c)] <= t).length;
 
 // ------------------------------------------
 // Results
 // ------------------------------------------
-// Condition tabs, the paired chart, summaries and the hypothesis tables.
-export default function Results({ world, onOpen }: { world: World; onOpen: (c: Cond, trial: number) => void }) {
-  const [data, setData] = useState<ResultsData | null>(null);
-  const [error, setError] = useState(false);
+// Loads the results; `condition` and `trial` are those in the yard,
+// where the trial picker starts.
+export default function Results({
+  condition,
+  trial,
+  onOpen,
+}: {
+  condition: Cond;
+  trial: number;
+  onOpen: (c: Cond, trial: number) => void;
+}) {
+  const [data, setData] = useState<Data | null>(null);
+  const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
-  const [condition, setCondition] = useState<Cond>("C1");
-  const [trial, setTrial] = useState<number | null>(null);
   useEffect(() => {
     let live = true;
-    setError(false);
-    load<ResultsData>("results.json")
-      .then(value => {
-        if (live) setData(value);
-      })
-      .catch(() => {
-        if (live) setError(true);
-      });
+    setFailed(false);
+    load<Data>("results.json")
+      .then(d => live && setData(d))
+      .catch(() => live && setFailed(true));
     return () => {
       live = false;
     };
   }, [attempt]);
-  const pairs = data?.paired[condition] ?? [];
-  const picked = pairs.find(p => p.trial === trial);
+
+  if (failed) return <Failed what="The results" onRetry={() => setAttempt(a => a + 1)} />;
+  if (!data) return <p className="waiting">Loading the results…</p>;
+  const { info, fixed, blind } = data.summary.C2;
+  const missed = fixed.n - fixed.successCount;
   return (
-    <div>
-      {error ? (
-        <div className="callout" role="alert">
-          Results could not be loaded.{" "}
-          <button className="button ghost" onClick={() => setAttempt(v => v + 1)}>
-            Retry results
-          </button>
+    <>
+      <p className="intro">
+        Each weather has {data.n} trials, and in each trial the three robots face the same hidden box and the same
+        random noise. In fog the information-driven robot found the box in {info.successCount} of {info.n}, typically at{" "}
+        {fmtS(info.medianTimeScoreS)}. The fixed route typically took {fmtS(fixed.medianTimeScoreS)} and missed {missed}
+        . The physics-blind robot {blind.successCount === 0 ? "never found it" : `found it in ${blind.successCount}`}.
+      </p>
+      <Race data={data} />
+      <Trials data={data} start={{ condition, trial }} onOpen={onOpen} />
+      <Tests data={data} />
+    </>
+  );
+}
+
+// ------------------------------------------
+// Race
+// ------------------------------------------
+// Four small charts with one shared time: how many of the 40 trials
+// had found the box by then. On a phone all four stay in view while
+// the time moves, so the robots are named once, above them.
+function Race({ data }: { data: Data }) {
+  const [t, setT] = useState(END);
+  return (
+    <section className="race plate" aria-labelledby="race-title">
+      <div className="race-head">
+        <h3 id="race-title">How many had found the box by {t === END ? "the end" : `${fmtS(t)}`}</h3>
+        <div className="slider">
+          <input
+            type="range"
+            min={0}
+            max={END}
+            step={0.5}
+            value={t}
+            aria-label="Time"
+            aria-valuetext={fmtS(t)}
+            onChange={e => setT(Number(e.target.value))}
+          />
+          <small aria-hidden="true">
+            <span>Start</span>
+            <span>30 s</span>
+          </small>
         </div>
-      ) : !data ? (
-        <p role="status">Loading paired results…</p>
-      ) : (
-        <div className="stack">
-          <div className="segmented" role="group" aria-label="Results condition">
-            {CONDS.map(c => (
-              <button
-                key={c}
-                style={{ minHeight: 44 }}
-                aria-pressed={c === condition}
-                onClick={() => {
-                  setCondition(c);
-                  setTrial(null);
-                }}
-              >
-                {world.conditions[c].label}
-              </button>
-            ))}
-          </div>
-          <div className="panel stack">
-            <div>
-              <h3>{world.conditions[condition].label}</h3>
-              <p className="chart-sub">
-                {pairs.length} paired trials. Lower is faster: the time from which the estimate stays within 0.10 m for
-                five scans, 30 s if never. Select a line or use the trial table for exact values.
-              </p>
-            </div>
-            <div className="plot wide-chart">
-              <Triplets pairs={pairs} selected={trial} select={setTrial} />
-            </div>
-            <div className="legend">
-              {CTRLS.map(c => (
-                <span key={c}>
-                  <i className="dot" style={{ background: `var(--${c})` }} />
-                  {CTRL_LABEL[c]}
-                </span>
-              ))}
-            </div>
-            <div className="callout" aria-live="polite">
-              {picked ? (
-                <div className="stack">
-                  <strong>Trial {picked.trial}</strong>
-                  {CTRLS.map((c, i) => (
-                    <p key={c}>
-                      {CTRL_LABEL[c]}: <span className="num">{fmtS(picked.timeScoreS[i])}</span>
-                      {picked.dwellStart[i] === null ? " · not localized" : " · localized"}; final error{" "}
-                      <span className="num">{fmtM(picked.finalErrorM[i])}</span>.
-                    </p>
-                  ))}
-                  <div>
-                    <button
-                      className="button"
-                      style={{ minHeight: 44 }}
-                      onClick={() => onOpen(condition, picked.trial)}
-                    >
-                      Open in the replay
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                "Select a trial to compare its three time scores and final errors."
-              )}
-            </div>
-            <div className="stats">
-              {CTRLS.map(c => {
-                const s = data.summary[condition][c];
-                return (
-                  <div className="stat" key={c} style={{ borderTopColor: `var(--${c})` }}>
-                    <h3>{CTRL_LABEL[c]}</h3>
-                    <b>
-                      {s.successCount}/{s.n} localized
-                    </b>
-                    <span>
-                      95% Wilson interval: {percent(s.successWilson95[0])}–{percent(s.successWilson95[1])}
-                    </span>
-                    <strong className="num">{fmtS(s.medianTimeScoreS)} median</strong>
-                    <span>95% CI: {interval(s.timeScoreCi95)}</span>
-                  </div>
-                );
-              })}
-            </div>
-            <details>
-              <summary style={{ cursor: "pointer", paddingBlock: 12 }}>Per-trial time scores and replay</summary>
-              <div className="table-scroll" tabIndex={0} role="region" aria-label="Per-trial time scores">
-                <table className="data">
-                  <caption>Time scores; not localized runs receive 30 s.</caption>
-                  <thead>
-                    <tr>
-                      <th scope="col">Trial</th>
-                      {CTRLS.map(c => (
-                        <th scope="col" key={c}>
-                          {CTRL_LABEL[c]}
-                        </th>
-                      ))}
-                      <th scope="col">Replay</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {pairs.map(p => (
-                      <tr key={p.trial} style={{ background: p.trial === trial ? "var(--grid)" : undefined }}>
-                        <th scope="row">
-                          <button
-                            className="button ghost"
-                            style={{ minHeight: 44 }}
-                            aria-pressed={p.trial === trial}
-                            onClick={() => setTrial(p.trial)}
-                          >
-                            Trial {p.trial}
-                          </button>
-                        </th>
-                        {CTRLS.map((c, i) => (
-                          <td key={c}>
-                            <span className="num">{fmtS(p.timeScoreS[i])}</span>
-                            {p.dwellStart[i] === null && <span> · not localized</span>}
-                          </td>
-                        ))}
-                        <td>
-                          <button
-                            className="button ghost"
-                            style={{ minHeight: 44 }}
-                            aria-label={`Open trial ${p.trial} in the replay`}
-                            onClick={() => onOpen(condition, p.trial)}
-                          >
-                            Open replay
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </details>
-          </div>
-          <div className="panel stack">
-            <h3>H1 / H2 · Paired comparisons</h3>
-            <p className="small muted">
-              Difference = information-driven − comparison controller. Negative values favor information-driven. Faster
-              / tie / slower counts use paired time scores; Holm adjustment covers all five comparisons.
-            </p>
-            <p className="small muted scroll-hint" aria-hidden="true">
-              Swipe sideways for the intervals and verdicts →
-            </p>
-            <div className="table-scroll" tabIndex={0} role="region" aria-label="Hypothesis comparisons">
-              <table className="data comparison-table">
-                <thead>
-                  <tr>
-                    {[
-                      "Hypothesis",
-                      "Condition",
-                      "Versus",
-                      "Median difference (95% CI)",
-                      "Faster / tie / slower",
-                      "Holm p",
-                      "Hypothesis verdict",
-                    ].map(s => (
-                      <th scope="col" key={s}>
-                        {s}
-                      </th>
-                    ))}
+      </div>
+      <ul className="race-key" aria-hidden="true">
+        {SHOWN.map(r => (
+          <li key={r}>
+            <PathSample ctrl={r} />
+            {CTRL_LABEL[r]}
+          </li>
+        ))}
+      </ul>
+      <div className="race-charts">
+        {CONDS.map(c => (
+          <article key={c}>
+            <h4>
+              <WeatherIcon condition={c} />
+              {COND_NAME[c]}
+            </h4>
+            <Curve pairs={data.paired[c]} t={t} setT={setT} label={COND_DETAIL[c]} />
+            <table>
+              <thead className="sr-only">
+                <tr>
+                  <th scope="col">Robot</th>
+                  <th scope="col">Found</th>
+                  <th scope="col">Median time</th>
+                </tr>
+              </thead>
+              <tbody>
+                {SHOWN.map(r => (
+                  <tr key={r}>
+                    <th scope="row">
+                      <PathSample ctrl={r} />
+                      <span>{CTRL_LABEL[r]}</span>
+                    </th>
+                    <td>
+                      <b>{foundBy(data.paired[c], r, t)}</b> of {data.n}
+                    </td>
                   </tr>
-                </thead>
-                <tbody>
-                  {data.comparisons.map(c => (
-                    <tr key={`${c.hypothesis}-${c.condition}-${c.against}`}>
-                      <th scope="row">{c.hypothesis}</th>
-                      <td>{world.conditions[c.condition].label}</td>
-                      <td>{CTRL_LABEL[c.against]}</td>
-                      <td className="num">
-                        {fmtS(c.medianPairedDifferenceS)} {interval(c.differenceCi95)}
+                ))}
+              </tbody>
+            </table>
+          </article>
+        ))}
+      </div>
+      <details>
+        <summary>Medians and 95% intervals</summary>
+        <div className="scroll" tabIndex={0} role="region" aria-label="Medians and intervals">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Condition</th>
+                <th scope="col">Robot</th>
+                <th scope="col">Found</th>
+                <th scope="col">95% interval</th>
+                <th scope="col">Median time</th>
+                <th scope="col">95% interval</th>
+              </tr>
+            </thead>
+            <tbody>
+              {CONDS.flatMap(c =>
+                SHOWN.map((r, i) => {
+                  const s = data.summary[c][r];
+                  return (
+                    <tr key={`${c}${r}`} data-first={i === 0 || undefined}>
+                      <th scope="row">{i === 0 ? COND_NAME[c] : <span className="sr-only">{COND_NAME[c]}</span>}</th>
+                      <td>{CTRL_LABEL[r]}</td>
+                      <td>
+                        {s.successCount} of {s.n}
                       </td>
-                      <td className="num">
-                        {c.infoFaster} / {c.ties} / {c.infoSlower}
+                      <td>
+                        {(100 * s.successWilson95[0]).toFixed(1)}% to {(100 * s.successWilson95[1]).toFixed(1)}%
                       </td>
-                      <td className="num">{fmtP(c.pHolm)}</td>
-                      <td>{verdict(data.verdicts[c.hypothesis])}</td>
+                      <td>{fmtS(s.medianTimeScoreS)}</td>
+                      <td>{between(s.timeScoreCi95)}</td>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            <div className="callout stack">
-              <div className="row">
-                <strong>H3 · control: white target in clear air</strong>
-                {verdict(data.verdicts.H3)}
-              </div>
-              <p>
-                Information-driven − physics-blind: median difference{" "}
-                <span className="num">{fmtS(data.control.medianPairedDifferenceS)}</span>; 95% CI{" "}
-                <span className="num">{interval(data.control.differenceCi95)}</span>; equivalence margin{" "}
-                <span className="num">±{fmtS(data.control.marginS)}</span>.
-              </p>
-              <p>Equivalence concerns the median paired difference, not identical behavior in every trial.</p>
-            </div>
-          </div>
+                  );
+                }),
+              )}
+            </tbody>
+          </table>
         </div>
+      </details>
+      <p className="note">
+        The time is the moment from which the best guess stays within 10 cm of the box for five scans in a row. Runs
+        that never get there count as 30 s in the medians. Success intervals are Wilson intervals.
+      </p>
+    </section>
+  );
+}
+
+/** An interval in words, "2 s to 3 s". */
+const between = (v: V2) => `${fmtS(v[0])} to ${fmtS(v[1])}`;
+
+// ------------------------------------------
+// Curve
+// ------------------------------------------
+// One condition: a step up for every trial that finds the box.
+function Curve({ pairs, t, setT, label }: { pairs: Pair[]; t: number; setT: (t: number) => void; label: string }) {
+  const [ref, width] = useWidth();
+  const small = width < 220,
+    height = small ? 138 : 178,
+    m = { l: 24, r: 8, t: 10, b: 24 };
+  const x = scaleLinear()
+    .domain([0, END])
+    .range([m.l, width - m.r]);
+  const y = scaleLinear()
+    .domain([0, pairs.length])
+    .range([height - m.b, m.t]);
+  const path = (c: Ctrl) => {
+    const times = pairs
+      .filter(p => p.dwellStart[index(c)] !== null)
+      .map(p => p.timeScoreS[index(c)])
+      .sort((a, b) => a - b);
+    let d = `M${x(0)} ${y(0)}`;
+    times.forEach((s, i) => (d += `H${x(s).toFixed(1)}V${y(i + 1).toFixed(1)}`));
+    return `${d}H${x(END)}`;
+  };
+  const summary = SHOWN.map(c => `${CTRL_LABEL[c]} ${foundBy(pairs, c, t)}`).join(", ");
+  return (
+    <div className="curve-box" ref={ref}>
+      {width > 0 && (
+        <svg
+          width={width}
+          height={height}
+          role="img"
+          aria-label={`${label}, trials that had found the box by ${fmtS(t)}: ${summary}, of ${pairs.length}`}
+          onPointerDown={e => {
+            const px = e.clientX - e.currentTarget.getBoundingClientRect().left;
+            setT(Math.min(END, Math.max(0, Math.round(2 * x.invert(px)) / 2)));
+          }}
+        >
+          {[0, 20, 40].map(v => (
+            <g key={v}>
+              <line className="grid" x1={m.l} x2={width - m.r} y1={y(v)} y2={y(v)} />
+              <text x={m.l - 5} y={y(v)} dy="0.34em" textAnchor="end">
+                {v}
+              </text>
+            </g>
+          ))}
+          {(small ? [0, 15, 30] : [0, 10, 20, 30]).map(v => (
+            <text key={v} x={x(v)} y={height - 5} textAnchor={v === 0 ? "start" : v === 30 ? "end" : "middle"}>
+              {v === 30 ? "30 s" : v}
+            </text>
+          ))}
+          {t < END && <line className="cursor" x1={x(t)} x2={x(t)} y1={m.t - 6} y2={height - m.b} />}
+          {[...SHOWN].reverse().map(c => (
+            <path key={c} d={path(c)} stroke={`var(--${c})`} strokeDasharray={DASH[c]} />
+          ))}
+          {[...SHOWN].reverse().map(c => (
+            <circle key={c} cx={x(t)} cy={y(foundBy(pairs, c, t))} r="4.5" fill={`var(--${c})`} />
+          ))}
+        </svg>
       )}
     </div>
   );
 }
+
