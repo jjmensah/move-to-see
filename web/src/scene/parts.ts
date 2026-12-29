@@ -298,3 +298,52 @@ export function ribbonMaterial(air: Air, options: { dash?: number; space?: numbe
   });
 }
 
+// ------------------------------------------
+// returnsMaterial
+// ------------------------------------------
+// Laser returns as round dots. A return appears when its beam fires,
+// starts bright, then settles into the map the robot has built up.
+// Returns from the box stay larger.
+export function returnsMaterial(air: Air) {
+  return new ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    uniforms: {
+      ...air,
+      uTime: { value: 0 },
+      uFresh: { value: new Color() },
+      uOld: { value: new Color() },
+      uScale: { value: 1 },
+      uAlpha: { value: 1 },
+    },
+    vertexShader: /* glsl */ `
+      attribute float time, target;
+      uniform float uTime, uScale;
+      varying float vFresh, vTarget, vDepth;
+      void main() {
+        float age = uTime - time;
+        vec4 p = modelViewMatrix * vec4(position, 1.);
+        // Lift the dots off the surface they landed on.
+        p.xyz *= .997;
+        vDepth = -p.z;
+        vTarget = target;
+        vFresh = age < 0. ? 0. : exp(-age / .7);
+        float size = mix(.028, .042, vFresh) * mix(1., 1.7, target);
+        gl_Position = age < 0. ? vec4(2., 2., 2., 1.) : projectionMatrix * p;
+        gl_PointSize = max(size * uScale / vDepth, 1.4);
+      }`,
+    fragmentShader: /* glsl */ `
+      ${HAZE}
+      uniform vec3 uFresh, uOld;
+      uniform float uAlpha;
+      varying float vFresh, vTarget, vDepth;
+      void main() {
+        float d = length(gl_PointCoord - .5);
+        float disc = 1. - smoothstep(.36, .5, d);
+        float bright = max(vFresh, vTarget);
+        vec3 c = mix(uOld, uFresh, bright);
+        gl_FragColor = vec4(mix(haze(c, vDepth), c, .5), disc * uAlpha * mix(.42, 1., bright));
+      }`,
+  });
+}
+
