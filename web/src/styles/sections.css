@@ -431,3 +431,287 @@ th button {
   }
 }
 
+/* ------------------------------------------
+   Results
+   ------------------------------------------ */
+.race-head {
+  display: grid;
+  grid-template-columns: auto minmax(180px, 420px);
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 32px;
+}
+.race-charts {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 28px clamp(18px, 2.2vw, 32px);
+  margin-top: 12px;
+}
+.race-key {
+  display: none;
+}
+.race-charts h4 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.race-charts text,
+.columns text {
+  font-size: 13.5px;
+  font-variant-numeric: tabular-nums;
+}
+.race-charts svg path[stroke] {
+  stroke-width: 3;
+}
+.curve-box svg {
+  cursor: ew-resize;
+}
+.curve-box path {
+  fill: none;
+  stroke-linejoin: round;
+}
+.race-charts table {
+  margin-top: 6px;
+  font-size: 15.5px;
+}
+.race-charts th,
+.race-charts td {
+  padding: 6px 0;
+  border: 0;
+}
+.race-charts tbody th {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.race-charts .path-sample {
+  flex: none;
+  width: 24px;
+}
+.race-charts td {
+  text-align: right;
+  white-space: nowrap;
+}
+.race > .note {
+  max-width: 92ch;
+  margin-top: 10px;
+}
+.race details tr[data-first] > * {
+  border-top: 1px solid var(--faint);
+}
+
+.trials-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
+}
+.trials-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 270px;
+  gap: 28px;
+  margin-top: 18px;
+}
+.columns {
+  position: relative;
+}
+.columns input {
+  margin-top: 2px;
+}
+.columns input {
+  position: relative;
+}
+.columns .stem {
+  stroke: var(--faint);
+  stroke-opacity: 0.55;
+}
+.columns .here {
+  fill: var(--well-strong);
+}
+.trial-card {
+  align-self: center;
+}
+.trial-card dl {
+  display: grid;
+  gap: 14px;
+  margin: 14px 0 20px;
+}
+.trial-card dt {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.trial-card dd {
+  display: grid;
+  margin-left: 26px;
+}
+.trial-card dd span {
+  color: var(--soft);
+  font-size: 15.5px;
+}
+
+.tests {
+  margin-top: 72px;
+}
+.tests > p:not(.note) {
+  max-width: 68ch;
+  margin-top: 10px;
+  color: var(--soft);
+  font-size: 18px;
+}
+.claim {
+  margin-top: 34px;
+}
+.claim h4 {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--faint);
+  font-size: 19px;
+}
+.claim h4 .num {
+  color: var(--soft);
+  font-weight: 500;
+}
+.claim em {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  font-size: 16px;
+  font-style: normal;
+  white-space: nowrap;
+}
+.claim em svg {
+  align-self: center;
+}
+.test-row {
+  display: grid;
+  grid-template-columns: 96px minmax(180px, 1.1fr) 84px minmax(0, 1.3fr);
+  align-items: center;
+  gap: 8px 24px;
+  padding: 11px 0;
+  border-bottom: 1px solid var(--line);
+}
+.test-row > b {
+  text-align: right;
+}
+.test-row small {
+  color: var(--soft);
+  font-size: 15.5px;
+  line-height: 1.4;
+}
+.test-row sup {
+  font-size: 0.72em;
+  line-height: 0;
+}
+.interval {
+  position: relative;
+  height: 26px;
+}
+.interval::before {
+  content: "";
+  position: absolute;
+  inset: 50% 0 auto;
+  border-top: 1px solid var(--line);
+}
+.interval i {
+  position: absolute;
+  top: 50%;
+}
+.interval .margin {
+  top: 0;
+  bottom: 0;
+  border-radius: 4px;
+  background: var(--well-strong);
+}
+.interval .zero {
+  top: 0;
+  height: 100%;
+  border-left: 1.5px solid var(--soft);
+}
+.interval .bar {
+  height: 8px;
+  min-width: 3px;
+  margin-top: -4px;
+  border-radius: 4px;
+  background: var(--info);
+  opacity: 0.45;
+}
+.interval .dot {
+  width: 14px;
+  height: 14px;
+  margin: -7px 0 0 -7px;
+  border-radius: 50%;
+  background: var(--info);
+}
+.tests > .note {
+  max-width: 80ch;
+  margin-top: 18px;
+}
+@media (max-width: 1099px) {
+  .race-charts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 899px) {
+  .trials-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .test-row {
+    grid-template-columns: 1fr auto;
+  }
+  .test-row .interval {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+  .test-row small {
+    grid-column: 1 / -1;
+  }
+}
+@media (max-width: 599px) {
+  .race-head {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .race-key {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 18px;
+    margin-top: 10px;
+    font-size: 15.5px;
+  }
+  .race-key li {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .race-charts {
+    gap: 20px 18px;
+  }
+  .race-charts tbody th span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .race-charts tbody th,
+  .race-charts tbody td {
+    padding: 3px 0;
+  }
+  .trials-head .weather {
+    display: grid;
+  }
+  .claim h4 {
+    flex-wrap: wrap;
+  }
+  .claim em {
+    width: 100%;
+    margin: 0;
+  }
+}
+

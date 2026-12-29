@@ -464,3 +464,120 @@ function Columns({
   );
 }
 
+// ------------------------------------------
+// Tests
+// ------------------------------------------
+// The registered comparisons, each with its median paired difference
+// on one scale.
+function Tests({ data }: { data: Data }) {
+  const rows = (h: "H1" | "H2") => data.comparisons.filter(c => c.hypothesis === h);
+  const all = data.verdicts.H1 && data.verdicts.H2 && data.verdicts.H3;
+  return (
+    <section className="tests" aria-labelledby="tests-title">
+      <h3 id="tests-title">The three claims, written down before the runs</h3>
+      <p>
+        {all ? "All three held. " : ""}Each line compares the two robots trial by trial. Left of zero means the
+        information-driven robot was faster. The bar is the 95% interval of the median difference.
+      </p>
+      <Claim id="H1" ok={data.verdicts.H1} text="It finds a black box sooner than the fixed route.">
+        {rows("H1").map(c => (
+          <Row key={c.condition} c={c} />
+        ))}
+      </Claim>
+      <Claim
+        id="H2"
+        ok={data.verdicts.H2}
+        text="In fog and sunlight it finds the box sooner than the physics-blind robot."
+      >
+        {rows("H2").map(c => (
+          <Row key={c.condition} c={c} />
+        ))}
+      </Claim>
+      <Claim
+        id="H3"
+        ok={data.verdicts.H3}
+        text="With a white box in clear air, knowing the physics makes no difference."
+      >
+        <div className="test-row">
+          <span>{COND_NAME.C4}</span>
+          <Interval
+            v={data.control.medianPairedDifferenceS}
+            ci={data.control.differenceCi95}
+            margin={data.control.marginS}
+          />
+          <b className="num">{fmtS(data.control.medianPairedDifferenceS)}</b>
+          <small>
+            Interval {between(data.control.differenceCi95)}, inside the allowed ±{fmtS(data.control.marginS)}. This is
+            about the median trial, not every trial.
+          </small>
+        </div>
+      </Claim>
+      <p className="note">
+        One-sided paired Wilcoxon signed-rank tests on the time, with p-values Holm-adjusted over all five comparisons
+        of the first two claims.
+      </p>
+    </section>
+  );
+}
+
+function Claim({ id, ok, text, children }: { id: string; ok: boolean; text: string; children: React.ReactNode }) {
+  return (
+    <div className="claim">
+      <h4>
+        <span className="num">{id}</span> {text}
+        <em data-ok={ok || undefined}>
+          {ok && <TickIcon />}
+          {ok ? "Supported" : "Not supported"}
+        </em>
+      </h4>
+      {children}
+    </div>
+  );
+}
+
+function Row({ c }: { c: Comparison }) {
+  return (
+    <div className="test-row">
+      <span>{COND_NAME[c.condition]}</span>
+      <Interval v={c.medianPairedDifferenceS} ci={c.differenceCi95} />
+      <b className="num">{fmtS(c.medianPairedDifferenceS)}</b>
+      <small>
+        Interval {between(c.differenceCi95)}. Faster in {c.infoFaster}, tied in {c.ties}, slower in {c.infoSlower}. p ={" "}
+        <PValue p={c.pHolm} />
+      </small>
+    </div>
+  );
+}
+
+// ------------------------------------------
+// PValue
+// ------------------------------------------
+// Small p-values as a power of ten.
+function PValue({ p }: { p: number }) {
+  if (p >= 0.001) return <>{p.toFixed(4)}</>;
+  const [mantissa, exponent] = p.toExponential(1).split("e");
+  return (
+    <>
+      {mantissa}×10<sup>{exponent.replace("-", "−")}</sup>
+    </>
+  );
+}
+
+// ------------------------------------------
+// Interval
+// ------------------------------------------
+// A median and its interval on the shared scale from 25 s faster to
+// 5 s slower, with the allowed margin shaded for the control.
+function Interval({ v, ci, margin }: { v: number; ci: V2; margin?: number }) {
+  const at = (s: number) => `${(100 * (s + 25)) / 30}%`;
+  return (
+    <span className="interval" aria-hidden="true">
+      {margin !== undefined && (
+        <i className="margin" style={{ left: at(-margin), right: `calc(100% - ${at(margin)})` }} />
+      )}
+      <i className="zero" style={{ left: at(0) }} />
+      <i className="bar" style={{ left: at(ci[0]), right: `calc(100% - ${at(ci[1])})` }} />
+      <i className="dot" style={{ left: at(v) }} />
+    </span>
+  );
+}
