@@ -233,7 +233,7 @@ def export(job):
     tmp = path.with_suffix(".tmp")
     tmp.write_bytes(gzip.compress(b"".join(parts), 9, mtime=0))
     tmp.replace(path)
-    return condition, trial, path.stat().st_size, worst, samples if trial < SAMPLED else [], time.perf_counter() - began
+    return path.stat().st_size, worst, samples if trial < SAMPLED else [], time.perf_counter() - began
 
 
 # ------------------------------------------
@@ -247,8 +247,9 @@ def sample_key(sample):
 # ------------------------------------------
 # main
 # ------------------------------------------
-# Exports the requested trials in parallel, skipping finished ones unless --force is given, then refreshes
-# the decoder's fixture and the manifest once every trial is present.
+# Exports the requested trials in parallel, skipping finished ones unless --force is given. A trial that
+# fails is reported at the end and does not stop the others. Refreshes the decoder's fixture along the way
+# and the manifest once every trial is present.
 def main():
     parser = argparse.ArgumentParser(description="Export every scan of the registered trials.")
     parser.add_argument("--workers", type=int, default=6)
@@ -262,14 +263,22 @@ def main():
     jobs = [(c, t) for t in args.trials for c in args.conditions]
     todo = [j for j in jobs if args.force or not scan_path(*j).exists() or (j[1] < SAMPLED and j not in known)]
     print(f"{len(jobs)} trials, {len(jobs) - len(todo)} already exported, {len(todo)} to run", flush=True)
-    worst = 0.0
+    worst, failed = 0.0, []
     with ProcessPoolExecutor(args.workers) as pool:
-        for n, done in enumerate(as_completed([pool.submit(export, j) for j in todo]), 1):
-            condition, trial, size, gap, points, seconds = done.result()
+        running = {pool.submit(export, j): f"{j[0]}/{j[1]:02d}" for j in todo}
+        for n, done in enumerate(as_completed(running), 1):
+            name = running[done]
+            if done.exception():
+                failed.append(name)
+                print(f"{n}/{len(todo)} {name}: failed, {done.exception()}", flush=True)
+                continue
+            size, gap, points, seconds = done.result()
             worst = max(worst, gap)
             samples.update({sample_key(s): s for s in points})
             write(part, [samples[k] for k in sorted(samples)])
-            print(f"{n}/{len(todo)} {condition}/{trial:02d}: {size:,} bytes, {seconds:.0f} s", flush=True)
+            print(f"{n}/{len(todo)} {name}: {size:,} bytes, off by {1000 * gap:.1f} mm, {seconds:.0f} s", flush=True)
+    if failed:
+        sys.exit(f"{len(failed)} of {len(todo)} trials failed: {', '.join(sorted(failed))}")
     if todo:
         print(f"Every rerun matched its published replay; largest point error {1000 * worst:.1f} mm.", flush=True)
     if all(scan_path(c, t).exists() for c in CONDS for t in range(40)):
