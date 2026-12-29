@@ -273,4 +273,31 @@ export class YardScene {
       this.scene.add(mesh, frame);
     }
   }
+
+  // ------------------------------------------
+  // buildRobot
+  // ------------------------------------------
+  // The rover, its path, the outline of its best guess and the ring
+  // that marks the moment it is sure.
+  private buildRobot(c: Ctrl): Robot {
+    const body = new MeshLambertMaterial();
+    const group = rover(body, this.paint.dark, this.paint.light);
+    const path = new Mesh(new BufferGeometry(), ribbonMaterial(this.air, { ...DASHES[c], alpha: 0.95 }));
+    path.renderOrder = 28.5;
+    path.frustumCulled = false;
+    const [hx, hy, hz] = this.world.targetHalf;
+    const guess = new Mesh(
+      frameGeometry([2 * hx, 2 * hy, 2 * hz], 0.03),
+      new MeshBasicMaterial({ transparent: true, depthWrite: false, fog: false }),
+    );
+    guess.renderOrder = 30;
+    const pulse = new Mesh(
+      new RingGeometry(0.93, 1, 72),
+      new MeshBasicMaterial({ transparent: true, depthWrite: false, fog: false }),
+    );
+    pulse.position.z = 0.012;
+    pulse.renderOrder = 28.4;
+    this.scene.add(group, path, guess, pulse);
+    return { group, body, path, guess, pulse };
+  }
 }
