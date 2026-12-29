@@ -1,274 +1,138 @@
 // ==========================================================
 // web/src/Sensor.tsx
 // ==========================================================
-// The sensor playground: detection probability and range noise against
-// range, for any reflectivity, fog and sunlight on the exported grid.
+// What the laser can measure, for any box, fog and sunlight on the
+// exported grid. The box in the picture, both curves and the sentence
+// share one distance, so dragging the box moves all of them.
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type PointerEvent } from "react";
 import { scaleLinear } from "d3-scale";
 import { line } from "d3-shape";
-import { CONDS, load, type Cond, type SensorGrid, type World } from "./data";
+import { CONDS, COND_NAME, load, type Cond, type SensorGrid, type World } from "./data";
+import Failed from "./Failed";
+import { useWidth } from "./hooks";
+import { WeatherPicker } from "./Icons";
 import { sensorIndex } from "./lib/metrics";
 
-// ------------------------------------------
-// Pick
-// ------------------------------------------
-// Grid indices of the chosen reflectivity, visibility and sunlight.
+/** Grid indices of the chosen reflectivity, visibility and sunlight. */
 type Pick = { rho: number; vis: number; sun: number };
 
 // ------------------------------------------
-// nearestIndex
+// nearest
 // ------------------------------------------
 // Index of the grid value closest to v.
-function nearestIndex(values: number[], v: number) {
-  return values.reduce((best, x, i) => (Math.abs(x - v) < Math.abs(values[best] - v) ? i : best), 0);
-}
-
-// ------------------------------------------
-// Chart
-// ------------------------------------------
-// One curve against range, with a white-target reference and a cursor.
-function Chart({
-  grid,
-  curve,
-  refCurve,
-  kind,
-  cursor,
-  setCursor,
-}: {
-  grid: SensorGrid;
-  curve: SensorGrid["curves"][number];
-  refCurve: SensorGrid["curves"][number];
-  kind: "pd" | "sigma";
-  cursor: number;
-  setCursor: (i: number) => void;
-}) {
-  const W = 520,
-    H = 230,
-    m = { l: 48, r: 14, t: 14, b: 30 };
-  const r = grid.rangeM;
-  const x = scaleLinear()
-    .domain([0, r[r.length - 1]])
-    .range([m.l, W - m.r]);
-  const yMax = kind === "pd" ? 1 : 0.1;
-  const y = scaleLinear()
-    .domain([0, yMax])
-    .range([H - m.b, m.t])
-    .clamp(true);
-  const vals = (c: typeof curve) => (kind === "pd" ? c.pd : c.sigmaM);
-  const usable = (c: typeof curve, i: number) => kind === "pd" || c.pd[i] >= 0.5;
-  const path = (c: typeof curve) =>
-    line<number>()
-      .defined((_, i) => usable(c, i))
-      .x((_, i) => x(r[i]))
-      .y(v => y(Math.min(v, yMax)))(vals(c)) ?? "";
-  const ticks = kind === "pd" ? [0, 0.25, 0.5, 0.75, 1] : [0, 0.025, 0.05, 0.075, 0.1];
-  const v = vals(curve)[cursor];
-  const pick = (clientX: number, el: SVGSVGElement) => {
-    const b = el.getBoundingClientRect();
-    const px = ((clientX - b.left) / b.width) * W;
-    const d = x.invert(px);
-    setCursor(Math.max(0, Math.min(r.length - 1, nearestIndex(r, d))));
-  };
-  return (
-    <svg
-      className="chart sensor-chart"
-      viewBox={`0 0 ${W} ${H}`}
-      role="img"
-      style={{ touchAction: "pan-y" }}
-      aria-label={kind === "pd" ? "Detection probability against range" : "Range noise against range"}
-      onPointerMove={e => pick(e.clientX, e.currentTarget)}
-      onPointerDown={e => pick(e.clientX, e.currentTarget)}
-    >
-      <g className="grid">
-        {ticks.map(t => (
-          <line key={t} x1={m.l} x2={W - m.r} y1={y(t)} y2={y(t)} />
-        ))}
-      </g>
-      {ticks.map(t => (
-        <text key={t} x={m.l - 6} y={y(t) + 3} textAnchor="end">
-          {kind === "pd" ? t : `${Math.round(t * 1000)}`}
-        </text>
-      ))}
-      {[0, 1, 2, 3, 4, 5].map(t => (
-        <text key={t} x={x(t)} y={H - 10} textAnchor="middle">
-          {t} m
-        </text>
-      ))}
-      {kind === "pd" && (
-        <line
-          x1={m.l}
-          x2={W - m.r}
-          y1={y(0.5)}
-          y2={y(0.5)}
-          stroke="var(--ink)"
-          strokeOpacity="0.4"
-          strokeDasharray="4 3"
-        />
-      )}
-      <path d={path(refCurve)} fill="none" stroke="var(--faint)" strokeWidth="1.5" strokeDasharray="5 4" />
-      <path d={path(curve)} fill="none" stroke="var(--accent)" strokeWidth="2.6" strokeLinejoin="round" />
-      {kind === "pd" && curve.r50M <= r[r.length - 1] && (
-        <g>
-          <line
-            x1={x(curve.r50M)}
-            x2={x(curve.r50M)}
-            y1={y(0)}
-            y2={y(0.5)}
-            stroke="var(--accent)"
-            strokeDasharray="2 3"
-          />
-          <text x={x(curve.r50M) + 4} y={y(0) - 6} style={{ fill: "var(--accent)" }}>
-            r₅₀
-          </text>
-        </g>
-      )}
-      <line x1={x(r[cursor])} x2={x(r[cursor])} y1={m.t} y2={H - m.b} stroke="var(--ink)" strokeOpacity="0.35" />
-      {usable(curve, cursor) && (
-        <circle
-          cx={x(r[cursor])}
-          cy={y(Math.min(v, yMax))}
-          r="4.5"
-          fill="var(--accent)"
-          stroke="var(--surface)"
-          strokeWidth="2"
-        />
-      )}
-    </svg>
-  );
-}
+const nearest = (values: number[], v: number) =>
+  values.reduce((best, x, i) => (Math.abs(x - v) < Math.abs(values[best] - v) ? i : best), 0);
 
 // ------------------------------------------
 // Sensor
 // ------------------------------------------
-// Presets for the four tested conditions, three sliders and both charts.
-export default function Sensor({ world, replayCondition }: { world: World; replayCondition: Cond }) {
+// Loads the grid and holds the chosen point on it.
+export default function Sensor({ world, condition }: { world: World; condition: Cond }) {
   const [grid, setGrid] = useState<SensorGrid | null>(null);
   const [failed, setFailed] = useState(false);
-  const [p, setP] = useState<Pick | null>(null);
-  const [cursor, setCursor] = useState(100);
+  const [attempt, setAttempt] = useState(0);
+  const [picked, setPicked] = useState<Pick | null>(null);
+  const [cursor, setCursor] = useState(124);
 
   useEffect(() => {
+    let live = true;
+    setFailed(false);
     load<SensorGrid>("sensor.json")
-      .then(setGrid)
-      .catch(() => setFailed(true));
-  }, []);
+      .then(g => live && setGrid(g))
+      .catch(() => live && setFailed(true));
+    return () => {
+      live = false;
+    };
+  }, [attempt]);
 
-  const preset = (c: Cond, g: SensorGrid): Pick => {
+  if (failed) return <Failed what="The sensor curves" onRetry={() => setAttempt(a => a + 1)} />;
+  if (!grid) return <p className="waiting">Loading the sensor model…</p>;
+
+  const preset = (c: Cond): Pick => {
     const k = world.conditions[c];
     return {
-      rho: nearestIndex(g.rho, k.rho),
-      vis: nearestIndex(g.visibilityM, k.visibilityM),
-      sun: nearestIndex(g.sun, k.sun),
+      rho: nearest(grid.rho, k.rho),
+      vis: nearest(grid.visibilityM, k.visibilityM),
+      sun: nearest(grid.sun, k.sun),
     };
   };
-  useEffect(() => {
-    if (grid && !p) setP(preset("C2", grid));
-  });
-
-  if (failed)
-    return <div className="error-box">The sensor curves could not be loaded. Refresh the page to try again.</div>;
-  if (!grid || !p) return <div className="loading">Loading the sensor model…</div>;
-
-  const curve = grid.curves[sensorIndex(p.rho, p.vis, p.sun)];
-  const ref = grid.curves[sensorIndex(nearestIndex(grid.rho, 0.9), grid.visibilityM.length - 1, 0)];
-  const r = grid.rangeM[cursor];
-  const lastR = grid.rangeM[grid.rangeM.length - 1];
-  const visLabel = (v: number) => (v >= 10000 ? "clear" : `${v} m`);
+  // Until something is moved, the section follows the weather in the yard.
+  const p = picked ?? preset(condition);
   const active = CONDS.find(c => {
-    const q = preset(c, grid);
+    const q = preset(c);
     return q.rho === p.rho && q.vis === p.vis && q.sun === p.sun;
   });
+  const curve = grid.curves[sensorIndex(p.rho, p.vis, p.sun)];
+  const white = grid.curves[sensorIndex(nearest(grid.rho, 0.9), grid.visibilityM.length - 1, 0)];
+  const range = grid.rangeM[cursor];
+  const back = Math.round(100 * curve.pd[cursor]);
+  const usable = curve.pd[cursor] >= 0.5;
+  const clear = grid.visibilityM[p.vis] >= 10000;
 
   return (
-    <div className="sensor-layout">
-      <div className="panel sensor-controls">
-        <div className="stack">
-          <div className="chart-title">Conditions</div>
-          <div className="chart-sub">Start from one of the four tested conditions, then move the sliders.</div>
-          <div className="segmented" role="group" aria-label="Tested condition">
-            {CONDS.map(c => (
-              <button key={c} type="button" aria-pressed={active === c} onClick={() => setP(preset(c, grid))}>
-                {world.conditions[c].label}
-              </button>
-            ))}
-          </div>
-          {replayCondition !== active && (
-            <button type="button" className="button ghost" onClick={() => setP(preset(replayCondition, grid))}>
-              Use the replay's condition ({world.conditions[replayCondition].label})
-            </button>
-          )}
-        </div>
-        <div className="stack">
-          <Slider
-            label="Target reflectivity"
-            value={grid.rho[p.rho].toFixed(2)}
-            hint={p.rho === 0 ? "black" : p.rho === grid.rho.length - 1 ? "white" : ""}
-            max={grid.rho.length - 1}
-            v={p.rho}
-            onChange={v => setP({ ...p, rho: v })}
-          />
-          <Slider
-            label="Visibility (fog)"
-            value={visLabel(grid.visibilityM[p.vis])}
-            hint={`extinction ${grid.extinctionPerM[p.vis].toFixed(3)} /m`}
-            max={grid.visibilityM.length - 1}
-            v={p.vis}
-            onChange={v => setP({ ...p, vis: v })}
-          />
-          <Slider
-            label="Sunlight"
-            value={`${grid.sun[p.sun]} sun`}
-            hint={p.sun === 0 ? "none" : ""}
-            max={grid.sun.length - 1}
-            v={p.sun}
-            onChange={v => setP({ ...p, sun: v })}
-          />
-        </div>
-        <div className="stats sensor-stats">
-          <div className="stat" style={{ ["--c" as string]: "var(--accent)" }}>
-            <b className="num">{curve.r50M <= lastR ? `${curve.r50M.toFixed(2)} m` : `> ${lastR} m`}</b>
-            <span>
-              {curve.r50M <= lastR
-                ? "50% detection range (r₅₀)"
-                : `r₅₀ = ${curve.r50M.toFixed(1)} m, past the 5.6 m reporting limit`}
-            </span>
-          </div>
-          <div className="stat">
-            <b className="num">{curve.pd[cursor].toFixed(2)}</b>
-            <span>
-              detection probability at <span className="nowrap">{r.toFixed(2)} m</span>
-            </span>
-          </div>
-        </div>
-      </div>
-      <div className="plot">
-        <div className="chart-title">Will a beam detect the target?</div>
-        <div className="chart-sub">
-          Probability that one beam's return from a facing target, with nothing in the way, crosses the detection
-          threshold. Dashed grey: a white target in clear air.
-        </div>
-        <Chart grid={grid} curve={curve} refCurve={ref} kind="pd" cursor={cursor} setCursor={setCursor} />
-      </div>
-      <div className="plot">
-        <div className="chart-title">How noisy is the range it reports?</div>
-        <div className="chart-sub">
-          Predicted range-noise scale, in mm, before any phase-unwrapping errors; drawn where detection probability is
-          at least 0.5, and least reliable close to that threshold.
-        </div>
-        <Chart grid={grid} curve={curve} refCurve={ref} kind="sigma" cursor={cursor} setCursor={setCursor} />
-        <input
-          type="range"
-          min={0}
-          max={grid.rangeM.length - 1}
-          value={cursor}
-          aria-label="Range"
-          aria-valuetext={`${r.toFixed(2)} m: detection probability ${curve.pd[cursor].toFixed(2)}, range noise ${(curve.sigmaM[cursor] * 1000).toFixed(1)} mm`}
-          onChange={e => setCursor(Number(e.target.value))}
+    <div className="sensor plate">
+      <div className="sensor-controls">
+        <WeatherPicker label="Tested condition" value={active ?? null} onPick={c => setPicked(preset(c))} />
+        <Slider
+          label="How much light the box returns"
+          value={`${Math.round(100 * grid.rho[p.rho])}%`}
+          ends={["Black", "White"]}
+          max={grid.rho.length - 1}
+          at={p.rho}
+          onChange={rho => setPicked({ ...p, rho })}
         />
-        <p className="small muted">
-          At {r.toFixed(2)} m: detection probability <span className="num">{curve.pd[cursor].toFixed(3)}</span>, range
-          noise <span className="num">{(curve.sigmaM[cursor] * 1000).toFixed(1)} mm</span>.
+        <Slider
+          label="Visibility in the fog"
+          value={clear ? "Clear air" : `${grid.visibilityM[p.vis]} m`}
+          ends={["Thick fog", "Clear"]}
+          max={grid.visibilityM.length - 1}
+          at={p.vis}
+          onChange={vis => setPicked({ ...p, vis })}
+        />
+        <Slider
+          label="Sunlight"
+          value={grid.sun[p.sun] === 0 ? "None" : `${Math.round(100 * grid.sun[p.sun])}% of full sun`}
+          ends={["None", "Full sun"]}
+          max={grid.sun.length - 1}
+          at={p.sun}
+          onChange={sun => setPicked({ ...p, sun })}
+        />
+        <p className="note">
+          {clear ? "Clear air" : "Fog this thick"} takes{" "}
+          {(100 * (1 - Math.exp(-grid.extinctionPerM[p.vis]))).toFixed(clear ? 2 : 0)}% of the light over every metre,
+          out and back.
+        </p>
+      </div>
+      <div className="sensor-view">
+        <div className="sensor-say">
+          <Hundred n={back} />
+          <p aria-live="polite">
+            At <b className="num">{range.toFixed(2)} m</b>, <b className="num">{back} of 100 beams</b> come back
+            {usable ? (
+              <>
+                {" "}
+                with range noise of about <b className="num">{(1000 * curve.sigmaM[cursor]).toFixed(1)} mm</b>.
+              </>
+            ) : (
+              "."
+            )}
+          </p>
+        </div>
+        <Curves
+          grid={grid}
+          curve={curve}
+          white={white}
+          cursor={cursor}
+          setCursor={setCursor}
+          shade={grid.rho[p.rho]}
+          fog={clear ? 0 : grid.extinctionPerM[p.vis] / grid.extinctionPerM[0]}
+          sun={grid.sun[p.sun]}
+        />
+        <p className="note">
+          For one beam that meets the box head on with nothing in the way. Range noise is one standard deviation before
+          any phase-unwrapping errors, drawn where at least half the beams come back, and least certain close to that
+          limit.{active ? ` These are the settings of the ${COND_NAME[active].toLowerCase()} trials.` : ""}
         </p>
       </div>
     </div>
@@ -276,42 +140,23 @@ export default function Sensor({ world, replayCondition }: { world: World; repla
 }
 
 // ------------------------------------------
-// Slider
+// Hundred
 // ------------------------------------------
-// A labelled slider over grid indices.
-function Slider({
-  label,
-  value,
-  hint,
-  max,
-  v,
-  onChange,
-}: {
-  label: string;
-  value: string;
-  hint: string;
-  max: number;
-  v: number;
-  onChange: (v: number) => void;
-}) {
+// A hundred beams as dots, filled for those that come back.
+function Hundred({ n }: { n: number }) {
   return (
-    <label className="stack" style={{ gap: 2 }}>
-      <span className="row" style={{ justifyContent: "space-between", fontSize: 14.5 }}>
-        <span>{label}</span>
-        <span>
-          <b className="num">{value}</b>
-          {hint && <span className="muted"> · {hint}</span>}
-        </span>
-      </span>
-      <input
-        type="range"
-        min={0}
-        max={max}
-        step={1}
-        value={v}
-        onChange={e => onChange(Number(e.target.value))}
-        aria-valuetext={`${value}${hint ? `, ${hint}` : ""}`}
-      />
-    </label>
+    <svg className="hundred" viewBox="0 0 200 50" aria-hidden="true">
+      {Array.from({ length: 100 }, (_, i) => (
+        <circle
+          key={i}
+          cx={5 + 10 * Math.floor(i / 5)}
+          cy={5 + 10 * (i % 5)}
+          r="3.6"
+          fill={i < n ? "var(--ink)" : "none"}
+          stroke={i < n ? "var(--ink)" : "var(--faint)"}
+        />
+      ))}
+    </svg>
   );
 }
+
