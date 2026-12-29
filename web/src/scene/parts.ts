@@ -208,3 +208,93 @@ export function rover(body: MeshLambertMaterial, dark: MeshLambertMaterial, ligh
   return group;
 }
 
+// ------------------------------------------
+// ribbon
+// ------------------------------------------
+// A flat strip along a path on the ground. Each vertex carries the
+// distance along the path and the time the robot got there, so the
+// shader can cut dashes and hide the part not driven yet.
+export function ribbon(points: ArrayLike<number>[], width: number, z: number, dt = 0): BufferGeometry {
+  const n = points.length;
+  const position = new Float32Array(n * 2 * 3),
+    along = new Float32Array(n * 2),
+    time = new Float32Array(n * 2);
+  const index: number[] = [];
+  let length = 0,
+    nx = 0,
+    ny = 1;
+  for (let i = 0; i < n; i++) {
+    const [px, py] = [points[i][0], points[i][1]];
+    const a = points[Math.max(0, i - 1)],
+      b = points[Math.min(n - 1, i + 1)];
+    const dx = b[0] - a[0],
+      dy = b[1] - a[1],
+      d = Math.hypot(dx, dy);
+    if (d > 1e-4) {
+      nx = -dy / d;
+      ny = dx / d;
+    }
+    if (i > 0) length += Math.hypot(px - points[i - 1][0], py - points[i - 1][1]);
+    for (const side of [0, 1]) {
+      const s = (side - 0.5) * width;
+      position.set([px + nx * s, py + ny * s, z], (i * 2 + side) * 3);
+      along[i * 2 + side] = length;
+      time[i * 2 + side] = i * dt;
+    }
+    if (i > 0) index.push(i * 2 - 2, i * 2 - 1, i * 2, i * 2, i * 2 - 1, i * 2 + 1);
+  }
+  const geometry = new BufferGeometry();
+  geometry.setAttribute("position", new BufferAttribute(position, 3));
+  geometry.setAttribute("along", new BufferAttribute(along, 1));
+  geometry.setAttribute("time", new BufferAttribute(time, 1));
+  geometry.setIndex(index);
+  return geometry;
+}
+
+// ------------------------------------------
+// ribbonMaterial
+// ------------------------------------------
+// Colour, dash pattern and the time up to which the path is shown.
+export function ribbonMaterial(air: Air, options: { dash?: number; space?: number; alpha?: number }) {
+  return new ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    side: DoubleSide,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
+    uniforms: {
+      ...air,
+      uColor: { value: new Color() },
+      uTime: { value: 1e6 },
+      uDash: { value: options.dash ?? 0 },
+      uSpace: { value: options.space ?? 0 },
+      uAlpha: { value: options.alpha ?? 1 },
+    },
+    vertexShader: /* glsl */ `
+      attribute float along, time;
+      varying float vAlong, vTime, vDepth;
+      void main() {
+        vAlong = along;
+        vTime = time;
+        vec4 p = modelViewMatrix * vec4(position, 1.);
+        vDepth = -p.z;
+        gl_Position = projectionMatrix * p;
+      }`,
+    fragmentShader: /* glsl */ `
+      ${HAZE}
+      uniform vec3 uColor;
+      uniform float uTime, uDash, uSpace, uAlpha;
+      varying float vAlong, vTime, vDepth;
+      void main() {
+        if (vTime > uTime) discard;
+        float a = uAlpha;
+        if (uDash > 0.) {
+          float at = mod(vAlong, uDash + uSpace), soft = fwidth(vAlong);
+          a *= smoothstep(0., soft, at) * (1. - smoothstep(uDash, uDash + soft, at));
+        }
+        gl_FragColor = vec4(mix(uColor, haze(uColor, vDepth), .35), a);
+      }`,
+  });
+}
+
