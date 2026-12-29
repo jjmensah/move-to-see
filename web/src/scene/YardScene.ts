@@ -219,4 +219,58 @@ export class YardScene {
       this.scene.add(o);
     }
   }
+
+  // ------------------------------------------
+  // strip
+  // ------------------------------------------
+  // A dashed line on the ground.
+  private strip(points: number[][], width: number, style: { dash: number; space: number; alpha: number }) {
+    // Split at the corners so that dashes stay square.
+    const dense: number[][] = [];
+    for (let i = 1; i < points.length; i++) {
+      const [a, b] = [points[i - 1], points[i]];
+      const n = Math.max(2, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.05));
+      for (let j = i === 1 ? 0 : 1; j <= n; j++) dense.push([mix(a[0], b[0], j / n), mix(a[1], b[1], j / n)]);
+    }
+    const mesh = new Mesh(ribbon(dense, width, 0.006), ribbonMaterial(this.air, style));
+    mesh.renderOrder = 2;
+    return mesh;
+  }
+
+  // ------------------------------------------
+  // buildWalls
+  // ------------------------------------------
+  // The walls the camera looks over fade out, leaving a low curb.
+  private buildWalls() {
+    const outward = [new Vector3(0, -1, 0), new Vector3(0, 1, 0), new Vector3(-1, 0, 0), new Vector3(1, 0, 0)];
+    this.world.boxes.slice(0, 4).forEach((b, i) => {
+      const size = [0, 1, 2].map(a => b.hi[a] - b.lo[a]) as [number, number, number];
+      const at = [0, 1, 2].map(a => (b.hi[a] + b.lo[a]) / 2) as [number, number, number];
+      const mesh = new Mesh(new BoxGeometry(...size), new MeshLambertMaterial({ transparent: true }));
+      mesh.position.set(...at);
+      mesh.receiveShadow = true;
+      const frame = new Mesh(frameGeometry(size, 0.012), new MeshBasicMaterial({ transparent: true }));
+      frame.position.copy(mesh.position);
+      const curb = new Mesh(new BoxGeometry(size[0], size[1], 0.05), this.paint.wall);
+      curb.position.set(at[0], at[1], 0.025);
+      this.scene.add(mesh, frame, curb);
+      this.walls.push({ mesh, frame, out: outward[i] });
+    });
+  }
+
+  // ------------------------------------------
+  // buildCrates
+  // ------------------------------------------
+  // The three crates that hide the box from the start.
+  private buildCrates() {
+    for (const b of this.world.boxes.slice(4)) {
+      const size = [0, 1, 2].map(a => b.hi[a] - b.lo[a]) as [number, number, number];
+      const mesh = new Mesh(new BoxGeometry(...size), this.paint.crate);
+      mesh.position.set((b.hi[0] + b.lo[0]) / 2, (b.hi[1] + b.lo[1]) / 2, (b.hi[2] + b.lo[2]) / 2);
+      mesh.castShadow = mesh.receiveShadow = true;
+      const frame = new Mesh(frameGeometry(size, 0.014), this.paint.edge);
+      frame.position.copy(mesh.position);
+      this.scene.add(mesh, frame);
+    }
+  }
 }
