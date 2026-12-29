@@ -1,0 +1,95 @@
+#!/usr/bin/env python3
+# ==========================================================
+# web/scripts/export_scans.py
+# ==========================================================
+# Reruns the registered trials and exports every LiDAR scan and a
+# sample of the belief for the 3D replay, one file per trial. A file
+# is written only if the rerun reproduces the published replay
+# exactly: states, belief, error, goals and both beam counts of all
+# 60 scans.
+#
+#   ../.venv/bin/python scripts/export_scans.py [--workers 6]
+#
+# File layout, gzip-compressed (read by src/lib/scans.ts):
+#   uint32 length, then that many bytes of JSON header; then for
+#   each controller in the header's order
+#     float32[steps][6]  x, y, heading at the first and last beam
+#     uint8[steps][rows][columns]  range codes, each stored as the
+#       difference from the beam before it in the row, modulo 256;
+#       0 is a beam that did not report, else metres = code * step
+#     1 bit per beam, high bit first: the strongest return came
+#       from the target (used for drawing, never by the robot)
+#     uint8[steps + 1][3][guesses]  x, y and z of particles drawn
+#       from the belief by weight, over the range the header gives;
+#       sorted by x, and x stored as differences
+
+import sys
+
+sys.dont_write_bytecode = True
+import argparse
+import gzip
+import json
+import math
+import os
+import time
+from concurrent.futures import ProcessPoolExecutor, as_completed
+from unittest.mock import patch
+
+from build_data import CONDS, CTRLS, DATA, FIXTURES, manifest, np, position_error, read, require, start, write
+
+SEED = 5105
+STEPS = 60
+#: Range resolution of the export [m]; 255 codes reach past the 5.6 m reporting limit.
+RANGE_STEP = 0.022
+#: Largest distance allowed between a decoded point and the simulated one [m].
+MAX_POINT_ERROR = 0.015
+#: Particles kept from the belief at each step.
+GUESSES = 96
+
+
+# ------------------------------------------
+# scan_path
+# ------------------------------------------
+# Where one trial's scans are published.
+def scan_path(condition, trial):
+    return DATA / "scans" / condition / f"{trial:02d}.bin"
+
+
+# ------------------------------------------
+# run
+# ------------------------------------------
+# Runs one trial with a read-only hook on the measurement, and keeps each scan's flags, ranges, points and
+# the sensor pose at its first and last beam.
+def run(condition, controller, trial):
+    import mts.sim as sim
+    from lidar_sim.sensor.scan3d import Raster3DPattern
+    from mts.config import CONDITIONS, RASTER
+    from mts.world import TARGET_OBJECT, yard
+
+    beams = Raster3DPattern(RASTER).beam_dirs_sensor()
+    scans = []
+    original = sim.Observation.from_scan
+
+    def capture(scan):
+        truth = scan.truth
+        strongest = np.take_along_axis(truth.object_id, np.argmax(truth.power, axis=1)[:, None], axis=1)[:, 0]
+        poses = [truth.pose(t) for t in scan.fire_time]
+        origin = np.array([p.t for p in poses])
+        direction = np.array([p.R @ u for p, u in zip(poses, beams, strict=True)])
+        ends = [[p.t[0], p.t[1], math.atan2(p.R[1, 0], p.R[0, 0])] for p in (poses[0], poses[-1])]
+        scans.append(
+            dict(
+                detected=scan.detected.copy(),
+                target=scan.detected & (strongest == TARGET_OBJECT),
+                range=np.where(scan.detected, scan.range, 0.0),
+                point=origin + np.where(scan.detected, scan.range, 0.0)[:, None] * direction,
+                pose=ends[0] + ends[1],
+            )
+        )
+        return original(scan)
+
+    with patch.object(sim.Observation, "from_scan", capture):
+        record = sim.run_trial(yard(), CONDITIONS[condition], controller, SEED, trial, steps=STEPS, keep=True)
+    return record, {k: np.array([s[k] for s in scans]) for k in scans[0]}
+
+
