@@ -63,4 +63,29 @@ export class Clock {
   setSpeed(speed: number) {
     this.update({ speed });
   }
+
+  // ------------------------------------------
+  // tick
+  // ------------------------------------------
+  // Advances by the time since the last frame. A long gap, such as a
+  // sleeping tab, counts as a short one so the replay never jumps.
+  private tick = (now: number) => {
+    const passed = Math.min(0.1, Math.max(0, (now - this.before) / 1000));
+    this.before = now;
+    this.t = Math.min(this.end, this.t + passed * this.state.speed);
+    const playing = this.t < this.end;
+    if (playing) this.frame = requestAnimationFrame(this.tick);
+    this.update({ playing });
+  };
+
+  private update(change: Partial<ClockState>) {
+    const next = { ...this.state, ...change, step: Math.floor(this.t / this.dt + 1e-6) };
+    const same =
+      next.step === this.state.step && next.playing === this.state.playing && next.speed === this.state.speed;
+    if (!same) {
+      this.state = next;
+      this.watchers.forEach(fn => fn());
+    }
+    this.painters.forEach(fn => fn());
+  }
 }
