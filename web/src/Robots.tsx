@@ -121,3 +121,95 @@ export default function Robots({
   );
 }
 
+// ------------------------------------------
+// ErrorChart
+// ------------------------------------------
+// Distance from each best guess to the box, up to the current step,
+// on a logarithmic scale.
+const GOALS: [number, string][] = [
+  [1, "1 m"],
+  [0.1, "10 cm"],
+  [0.01, "1 cm"],
+];
+
+function ErrorChart({
+  world,
+  replay,
+  step,
+  shown,
+}: {
+  world: World;
+  replay: Replay | null;
+  step: number;
+  shown: Record<Ctrl, boolean>;
+}) {
+  const [ref, width] = useWidth();
+  const height = 124,
+    m = { l: 42, r: 8, t: 8, b: 22 };
+  const x = scaleLinear()
+    .domain([0, world.steps * world.dt])
+    .range([m.l, width - m.r]);
+  const y = scaleLog()
+    .domain([0.003, 3])
+    .range([height - m.b, m.t])
+    .clamp(true);
+  const path = line<number>()
+    .x((_, i) => x(i * world.dt))
+    .y(e => y(e));
+  const dash: Record<Ctrl, string | undefined> = { info: undefined, blind: "7 4", fixed: "2 3" };
+  return (
+    <figure className="error-chart" ref={ref}>
+      <figcaption>Distance from best guess to the box</figcaption>
+      {width > 0 && (
+        <svg
+          width={width}
+          height={height}
+          role="img"
+          aria-label="Distance from each robot's best guess to the box, over time"
+        >
+          {GOALS.map(([v, text]) => (
+            <g key={v}>
+              <line
+                className={v === world.toleranceM ? "goal" : "grid"}
+                x1={m.l}
+                x2={width - m.r}
+                y1={y(v)}
+                y2={y(v)}
+              />
+              <text x={m.l - 7} y={y(v)} dy="0.34em" textAnchor="end">
+                {text}
+              </text>
+            </g>
+          ))}
+          {[0, 10, 20, 30].map(t => (
+            <text key={t} x={x(t)} y={height - 4} textAnchor={t === 0 ? "start" : t === 30 ? "end" : "middle"}>
+              {t === 30 ? "30 s" : t}
+            </text>
+          ))}
+          {replay &&
+            [...CTRLS]
+              .reverse()
+              .filter(c => shown[c])
+              .map(c => (
+                <path
+                  key={c}
+                  d={path(replay.controllers[c].error.slice(0, step + 1)) ?? ""}
+                  stroke={`var(--${c})`}
+                  strokeDasharray={dash[c]}
+                />
+              ))}
+          {replay &&
+            CTRLS.filter(c => shown[c]).map(c => (
+              <circle
+                key={c}
+                cx={x(step * world.dt)}
+                cy={y(replay.controllers[c].error[step])}
+                r="3.5"
+                fill={`var(--${c})`}
+              />
+            ))}
+        </svg>
+      )}
+    </figure>
+  );
+}

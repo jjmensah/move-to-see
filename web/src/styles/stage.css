@@ -318,3 +318,179 @@
   margin-top: 10px;
 }
 
+/* ------------------------------------------
+   Robots
+   ------------------------------------------ */
+.stage-robots {
+  padding: 16px 8px 14px;
+  border-radius: 26px;
+}
+.stage-robots h2 {
+  padding: 0 12px;
+  font-size: 20px;
+  font-weight: 640;
+  letter-spacing: -0.01em;
+}
+.note {
+  color: var(--soft);
+  font-size: 15px;
+  line-height: 1.35;
+}
+.stage-robots > .note {
+  padding: 2px 12px 0;
+}
+.stage-robots ul {
+  margin-top: 8px;
+}
+.stage-robots li {
+  position: relative;
+  border-radius: 16px;
+}
+.stage-robots li[data-focus] {
+  background: var(--well);
+}
+.robot {
+  display: grid;
+  grid-template:
+    "swatch name off" auto
+    "swatch state off" auto
+    / 34px minmax(0, 1fr) auto;
+  column-gap: 12px;
+  align-items: center;
+  width: 100%;
+  min-height: 56px;
+  padding: 7px 50px 7px 12px;
+  border: 0;
+  border-radius: 16px;
+  background: none;
+  text-align: left;
+}
+.robot:hover {
+  background: var(--well);
+}
+.robot .path-sample {
+  grid-area: swatch;
+}
+.robot b {
+  grid-area: name;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+.robot .off {
+  grid-area: off;
+  color: var(--soft);
+  font-size: 15.5px;
+  font-variant-numeric: tabular-nums;
+}
+.robot .state {
+  grid-area: state;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--soft);
+  font-size: 15px;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+}
+.robot .state svg {
+  margin-left: -2px;
+}
+.robot .state[data-done] {
+  color: var(--ink);
+  font-weight: 620;
+}
+.stage-robots li > .icon-button {
+  position: absolute;
+  top: 6px;
+  right: 4px;
+}
+.stage-robots li[data-off] .robot {
+  opacity: 0.5;
+}
+.stage-robots .more {
+  padding: 0 14px 11px 58px;
+  color: var(--soft);
+  font-size: 15px;
+  line-height: 1.4;
+}
+.stage-robots .more b {
+  color: var(--ink);
+  white-space: nowrap;
+}
+.stage-robots .rule {
+  margin-top: 8px;
+}
+.error-chart {
+  margin: 10px 10px 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.error-chart figcaption {
+  margin-bottom: 2px;
+  font-size: 15px;
+  font-weight: 560;
+}
+.error-chart text {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.error-chart path {
+  fill: none;
+  stroke-width: 2.2;
+  stroke-linejoin: round;
+}
+.error-chart line {
+  stroke: var(--line);
+}
+.error-chart .goal {
+  stroke: var(--ink);
+  stroke-dasharray: 4 3;
+}
+@media (min-width: 1000px) and (max-width: 1199px) {
+  .stage {
+    grid-template-columns: 332px minmax(0, 1fr);
+  }
+  .dock-pick .picker button {
+    gap: 5px;
+    padding: 0 10px;
+    font-size: 15px;
+  }
+  .robot {
+    grid-template-areas:
+      "swatch name name"
+      "swatch state off";
+  }
+}
+/* The first screen fits the window. On shorter ones the parts that
+   matter least give way first. */
+@media (min-width: 1000px) and (max-height: 1029px) {
+  .stage-robots .error-chart {
+    display: none;
+  }
+}
+@media (min-width: 1000px) and (max-height: 859px) {
+  .stage-robots > .note:not(.rule) {
+    display: none;
+  }
+}
+@media (min-width: 1000px) and (max-height: 799px) {
+  .stage-lead h1 {
+    font-size: 34px;
+  }
+  .stage-lead p {
+    margin-top: 10px;
+    font-size: 16px;
+  }
+}
+@media (min-width: 1000px) and (max-height: 749px) {
+  .stage-lead p span {
+    display: none;
+  }
+}
+@media (min-width: 1000px) and (max-height: 699px) {
+  .stage-robots .rule {
+    display: none;
+  }
+}
+
