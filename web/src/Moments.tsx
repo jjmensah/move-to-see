@@ -227,3 +227,87 @@ function Story({ world, d, replay, scans }: { world: World; d: Decisions; replay
   );
 }
 
+// ------------------------------------------
+// Guesses
+// ------------------------------------------
+// A sample of the belief from above, with its average as an outlined
+// box.
+function Guesses({ f, world, now }: { f: Frame; world: World; now: Decision }) {
+  const [hx, hy] = world.targetHalf;
+  return (
+    <g>
+      <g fill="var(--info)" fillOpacity="0.55">
+        {now.particlesXY?.map(([x, y], i) => (
+          <circle key={i} cx={f.sx(x)} cy={f.sy(y)} r={2.4 * f.k} />
+        ))}
+      </g>
+      <rect
+        x={f.sx(now.mean[0] - hx)}
+        y={f.sy(now.mean[1] + hy)}
+        width={2 * hx * PX}
+        height={2 * hy * PX}
+        fill="none"
+        stroke="var(--info)"
+        strokeWidth={3 * f.k}
+      />
+    </g>
+  );
+}
+
+// ------------------------------------------
+// Spots
+// ------------------------------------------
+// Every reachable spot, shaded by score, with the drive to the chosen
+// one. The table repeats them for keyboards and screen readers.
+function Spots({
+  f,
+  now,
+  chosen,
+  shown,
+  onPick,
+  lambda,
+}: {
+  f: Frame;
+  now: Decision;
+  chosen: Candidate;
+  shown: Candidate;
+  onPick: (id: number) => void;
+  lambda: number;
+}) {
+  const scores = now.candidates.map(c => c.scoreNat);
+  const lo = Math.min(...scores),
+    hi = Math.max(...scores);
+  return (
+    <g>
+      <g className="spots">
+        {now.candidates.map(c => (
+          <circle
+            key={c.id}
+            cx={f.sx(c.xy[0])}
+            cy={f.sy(c.xy[1])}
+            r="11.5"
+            fill={`color-mix(in oklab, var(--info) ${Math.round(6 + 94 * ((c.scoreNat - lo) / (hi - lo)) ** 1.6)}%, var(--spot-low))`}
+            stroke={c.id === shown.id ? "var(--ink)" : "none"}
+            strokeWidth={2.5 * f.k}
+            onClick={() => onPick(c.id)}
+          >
+            <title>{`Learn ${c.informationNat.toFixed(2)} − drive ${(lambda * c.travelS).toFixed(2)} = score ${c.scoreNat.toFixed(2)}`}</title>
+          </circle>
+        ))}
+      </g>
+      <g fill="none" pointerEvents="none">
+        <line
+          x1={f.sx(now.state[0])}
+          y1={f.sy(now.state[1])}
+          x2={f.sx(chosen.xy[0])}
+          y2={f.sy(chosen.xy[1])}
+          stroke="var(--ink)"
+          strokeWidth={2 * f.k}
+          strokeDasharray={`${7 * f.k} ${5 * f.k}`}
+        />
+        <circle cx={f.sx(chosen.xy[0])} cy={f.sy(chosen.xy[1])} r="19" stroke="var(--ink)" strokeWidth={3 * f.k} />
+      </g>
+    </g>
+  );
+}
+
