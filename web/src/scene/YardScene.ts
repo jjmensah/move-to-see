@@ -662,4 +662,53 @@ export class YardScene {
     g.setAttribute("strength", new BufferAttribute(strength, 1));
     return g;
   }
+
+  // ------------------------------------------
+  // anchors
+  // ------------------------------------------
+  // Where the HTML labels belong, in canvas pixels.
+  anchors(): Anchor[] {
+    const { hi } = this.world.prior;
+    const [rx0, rx1, ry0] = this.world.rough[0];
+    const [hx, hy, hz] = this.world.targetHalf;
+    const points: [Anchor["id"], Vector3][] = [
+      ["search", new Vector3(hi[0] + hx, hi[1] + hy, hi[2] + hz)],
+      ["rough", new Vector3((rx0 + rx1) / 2, ry0, 0)],
+    ];
+    if (this.replay && this.view.truth)
+      points.push(["box", new Vector3(...this.replay.qTrue).add(new Vector3(0, 0, hz))]);
+    return points.map(([id, p]) => ({ id, ...this.toScreen(p) }));
+  }
+
+  private toScreen(p: Vector3) {
+    const q = p.clone().project(this.camera);
+    return { x: ((q.x + 1) / 2) * this.width, y: ((1 - q.y) / 2) * this.height };
+  }
+
+  /** The visible robot under a point of the canvas, if any. */
+  pick(x: number, y: number): Ctrl | null {
+    let best: Ctrl | null = null,
+      closest = 34;
+    for (const c of CTRLS) {
+      if (!this.view.shown[c]) continue;
+      const s = this.toScreen(this.robots[c].group.position.clone().setZ(0.25));
+      const d = Math.hypot(s.x - x, s.y - y);
+      if (d < closest) [best, closest] = [c, d];
+    }
+    return best;
+  }
+
+  // ------------------------------------------
+  // dispose
+  // ------------------------------------------
+  // Frees the graphics memory and the WebGL context.
+  dispose() {
+    this.scene.traverse(o => {
+      const m = o as Mesh;
+      m.geometry?.dispose();
+      for (const material of [m.material].flat() as (Material | undefined)[]) material?.dispose();
+    });
+    this.renderer.dispose();
+    this.renderer.forceContextLoss();
+  }
 }
