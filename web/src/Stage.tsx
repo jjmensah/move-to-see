@@ -203,5 +203,150 @@ export default function Stage({ world, condition, trial, onPick, playSignal, bac
       document.removeEventListener("visibilitychange", update);
     };
   }, [clock]);
-  return null;
+
+  // ------------------------------------------
+  // Free area
+  // ------------------------------------------
+  // The gap between the panels, where the yard should sit. The 3D view
+  // may reach a little under the panels, so the glass has something to
+  // show; the map stays clear of them.
+  const gap = useRef<HTMLDivElement>(null);
+  const [area, setArea] = useState<Area | null>(null);
+  const measure = useCallback(() => {
+    const s = stage.current!.getBoundingClientRect(),
+      g = gap.current!.getBoundingClientRect(),
+      under = map ? 0 : g.left - s.left > 100 ? 56 : 12;
+    if (g.width < 40 || g.height < 40) return;
+    const next = {
+      left: g.left - s.left - Math.min(under, 18),
+      top: g.top - s.top + (map ? 58 : 34),
+      right: g.right - s.left + Math.min(under, 8),
+      bottom: g.bottom - s.top + under,
+    };
+    setArea(a => (a && (Object.keys(next) as (keyof Area)[]).every(k => Math.abs(a[k] - next[k]) < 1) ? a : next));
+  }, [map]);
+  useLayoutEffect(() => {
+    const observer = new ResizeObserver(measure);
+    observer.observe(stage.current!);
+    observer.observe(gap.current!);
+    measure();
+    return () => observer.disconnect();
+  }, [measure]);
+
+  const now = Math.min(step, world.steps);
+  const label =
+    `${COND_DETAIL[condition]}, trial ${trial}, ${fmtS(now * world.dt)} of 30 s. ` +
+    (loaded
+      ? SHOWN.map(c => `${CTRL_LABEL[c]}: ${found(replay.controllers[c], now, world).text}`).join(". ")
+      : "Loading");
+  const focus = (c: Ctrl) => setView(v => ({ ...v, focus: c, shown: { ...v.shown, [c]: true } }));
+
+  return (
+    <section
+      id="replay"
+      ref={stage}
+      className="stage"
+      aria-labelledby="replay-title"
+      data-view={map ? "map" : "3d"}
+      style={{ "--focus": `var(--${view.focus})` } as CSSProperties}
+    >
+      <div className="stage-view">
+        {replay && !map && (
+          <Yard3D
+            world={world}
+            condition={condition}
+            replay={replay}
+            scans={scans}
+            theme={theme}
+            view={view}
+            clock={clock}
+            area={area}
+            still={still}
+            label={`The yard in 3D. ${label}`}
+            backdrop={backdrop}
+            corner={gap}
+            onFocus={focus}
+            onReady={() => setReady3D(true)}
+            onFail={() => setAble(false)}
+          />
+        )}
+        {replay && map && area && (
+          <div
+            className="stage-map"
+            style={{ left: area.left, top: area.top, width: area.right - area.left, height: area.bottom - area.top }}
+          >
+            <YardMap
+              world={world}
+              replay={replay}
+              scans={scans}
+              step={now}
+              view={view}
+              label={`Map of the yard. ${label}`}
+            />
+          </div>
+        )}
+      </div>
+
+      <div className="stage-lead">
+        <h1 id="replay-title" tabIndex={-1}>
+          Where should a robot drive to see?
+        </h1>
+        <p>
+          A rover has to find a box hidden behind crates, using only a laser scanner. It works out what the laser would
+          pick up from each spot, then drives to the best one. <span>{WEATHER_LINE[condition]}</span>
+        </p>
+      </div>
+
+      <div className="stage-gap" ref={gap}>
+        <ViewTools
+          map={map}
+          able={able}
+          onMap={next => {
+            setReady3D(false);
+            setFlat(next);
+          }}
+          view={view}
+          onView={setView}
+          white={world.conditions[condition].rho > 0.5}
+        />
+        {failed ? (
+          <div className="glass stage-note" role="alert">
+            <p>This trial could not be loaded.</p>
+            <button type="button" className="button solid" onClick={() => setAttempt(a => a + 1)}>
+              Try again
+            </button>
+          </div>
+        ) : (
+          scansFailed && (
+            <div className="glass stage-note" role="alert">
+              <p>The laser returns of this trial could not be loaded. Everything else is here.</p>
+              <button type="button" className="button solid" onClick={() => setAttempt(a => a + 1)}>
+                Try again
+              </button>
+            </div>
+          )
+        )}
+      </div>
+
+      <Robots
+        world={world}
+        replay={loaded ? replay : null}
+        step={now}
+        view={view}
+        onFocus={focus}
+        onShow={(c, on) => setView(v => ({ ...v, shown: { ...v.shown, [c]: on } }))}
+        beams={scans ? scans.header.rows * scans.header.columns : null}
+        playing={playing}
+      />
+
+      <Dock
+        world={world}
+        clock={clock}
+        replay={loaded ? replay : null}
+        condition={condition}
+        trial={trial}
+        onPick={onPick}
+      />
+    </section>
+  );
 }
