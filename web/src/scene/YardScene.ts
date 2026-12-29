@@ -445,4 +445,107 @@ export class YardScene {
     this.guesses.material.uniforms.uColor.value.copy(color);
     this.beams.material.uniforms.uColor.value.copy(color);
   }
+
+  // ------------------------------------------
+  // resize
+  // ------------------------------------------
+  // Fits the yard into the part of the canvas that no panel covers.
+  resize(width: number, height: number, area: Area, ratio: number) {
+    this.width = width;
+    this.height = height;
+    this.area = area;
+    this.renderer.setPixelRatio(ratio);
+    this.renderer.setSize(width, height, false);
+    this.camera.aspect = width / height;
+    const scale = (height * ratio) / (2 * Math.tan((FOV * DEG) / 2));
+    this.returns.material.uniforms.uScale.value = scale;
+    this.guesses.material.uniforms.uScale.value = scale;
+    this.fit();
+  }
+
+  // ------------------------------------------
+  // angles
+  // ------------------------------------------
+  // Default viewpoint for this shape of area, plus the visitor's turn.
+  private angles() {
+    const { left, right, top, bottom } = this.area;
+    const base = (right - left) / Math.max(1, bottom - top) < 1.05 ? TALL : WIDE;
+    return { az: base.az + this.turn, el: Math.min(HIGHEST, Math.max(LOWEST, base.el + this.tilt)) };
+  }
+
+  // ------------------------------------------
+  // fit
+  // ------------------------------------------
+  // Finds the closest distance at which the yard fits the free area
+  // from the default viewpoint, and the shift that centres it there.
+  private fit() {
+    const [turn, tilt] = [this.turn, this.tilt];
+    this.turn = this.tilt = 0;
+    const [x0, x1, y0, y1] = this.world.arena;
+    const corners = [x0, x1].flatMap(x => [y0, y1].flatMap(y => [0, 1].map(z => new Vector3(x, y, z))));
+    const spanX = this.area.right - this.area.left,
+      spanY = this.area.bottom - this.area.top;
+    this.camera.clearViewOffset();
+    const bounds = (distance: number) => {
+      this.place(distance);
+      let [l, r, t, b] = [Infinity, -Infinity, Infinity, -Infinity];
+      for (const c of corners) {
+        const p = c.clone().project(this.camera);
+        const x = ((p.x + 1) / 2) * this.width,
+          y = ((1 - p.y) / 2) * this.height;
+        l = Math.min(l, x);
+        r = Math.max(r, x);
+        t = Math.min(t, y);
+        b = Math.max(b, y);
+      }
+      return { l, r, t, b };
+    };
+    let near = 9,
+      far = 90;
+    for (let i = 0; i < 26; i++) {
+      const mid = (near + far) / 2;
+      const { l, r, t, b } = bounds(mid);
+      if (r - l <= spanX && b - t <= spanY) far = mid;
+      else near = mid;
+    }
+    this.distance = far;
+    const { l, r, t, b } = bounds(far);
+    this.shift = [
+      (l + r) / 2 - (this.area.left + this.area.right) / 2,
+      (t + b) / 2 - (this.area.top + this.area.bottom) / 2,
+    ];
+    this.camera.setViewOffset(this.width, this.height, this.shift[0], this.shift[1], this.width, this.height);
+    [this.turn, this.tilt] = [turn, tilt];
+  }
+
+  // ------------------------------------------
+  // place
+  // ------------------------------------------
+  // Moves the camera to its viewpoint at a distance from the centre.
+  private place(distance: number) {
+    const { az, el } = this.angles();
+    this.camera.position
+      .set(Math.cos(az) * Math.cos(el), Math.sin(az) * Math.cos(el), Math.sin(el))
+      .multiplyScalar(distance)
+      .add(this.centre);
+    this.camera.lookAt(this.centre);
+    this.camera.updateMatrixWorld();
+    this.camera.updateProjectionMatrix();
+  }
+
+  /** Turns the yard by a drag, in radians. */
+  orbit(turn: number, tilt: number) {
+    this.turn = Math.max(-TURN, Math.min(TURN, this.turn + turn));
+    this.tilt = Math.max(-0.5, Math.min(0.75, this.tilt + tilt));
+  }
+
+  /** Back to the default viewpoint. */
+  resetOrbit() {
+    this.turn = this.tilt = 0;
+  }
+
+  /** Starts the first view: the haze lifts off the yard. */
+  begin(now: number, instant: boolean) {
+    this.startedAt = instant ? -1e9 : now;
+  }
 }
