@@ -83,3 +83,57 @@ export function readScans(buffer: ArrayBuffer): TrialScans {
   return { header, controllers };
 }
 
+// ------------------------------------------
+// returns
+// ------------------------------------------
+// Undoes the difference coding row by row, then places each
+// reported range along its beam.
+function returns(view: DataView, h: ScanHeader, poses: number, ranges: number, flags: number): Omit<Scans, "guesses"> {
+  const beams = h.rows * h.columns;
+  const position = new Float32Array(h.steps * beams * 3);
+  const time = new Float32Array(h.steps * beams);
+  const beam = new Uint16Array(h.steps * beams);
+  const target = new Uint8Array(h.steps * beams);
+  const first = new Uint32Array(h.steps + 1);
+  const sensor = new Float32Array(h.steps * 3);
+  let n = 0;
+  for (let k = 0; k < h.steps; k++) {
+    first[k] = n;
+    const pose = (i: number) => view.getFloat32(poses + (k * 6 + i) * 4, true);
+    const [x0, y0, a0, x1, y1, a1] = [pose(0), pose(1), pose(2), pose(3), pose(4), pose(5)];
+    const turn = Math.atan2(Math.sin(a1 - a0), Math.cos(a1 - a0));
+    sensor.set([x1, y1, h.sensorHeightM], k * 3);
+    for (let row = 0; row < h.rows; row++) {
+      const elevation = h.minElevationRad + (row * (h.maxElevationRad - h.minElevationRad)) / (h.rows - 1);
+      const flat = Math.cos(elevation),
+        rise = Math.sin(elevation);
+      let code = 0;
+      for (let column = 0; column < h.columns; column++) {
+        const i = row * h.columns + column;
+        const byte = k * beams + i;
+        code = (code + view.getUint8(ranges + byte)) & 255;
+        if (code === 0) continue;
+        const r = code * h.rangeStepM;
+        const u = i / (beams - 1);
+        const angle = a0 + turn * u - h.fovRad / 2 + (column * h.fovRad) / (h.columns - 1);
+        position[n * 3] = x0 + (x1 - x0) * u + r * flat * Math.cos(angle);
+        position[n * 3 + 1] = y0 + (y1 - y0) * u + r * flat * Math.sin(angle);
+        position[n * 3 + 2] = h.sensorHeightM + r * rise;
+        time[n] = (k + 1) * h.stepS - h.scanS + (i * h.scanS) / beams;
+        beam[n] = i;
+        target[n] = (view.getUint8(flags + (byte >> 3)) >> (7 - (byte & 7))) & 1;
+        n++;
+      }
+    }
+  }
+  first[h.steps] = n;
+  return {
+    position: position.slice(0, n * 3),
+    time: time.slice(0, n),
+    beam: beam.slice(0, n),
+    target: target.slice(0, n),
+    first,
+    sensor,
+  };
+}
+
