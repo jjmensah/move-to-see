@@ -178,5 +178,80 @@ export default function Yard3D(props: Yard3DProps) {
     }
     redraw.current();
   }, [scene, area, still]);
-  return null;
+
+  // ------------------------------------------
+  // Dragging
+  // ------------------------------------------
+  // A drag turns the yard; a click picks the robot under it. On touch
+  // screens only sideways drags count, so the page still scrolls.
+  const drag = useRef<{ x: number; y: number; moved: boolean } | null>(null);
+  const down = (e: PointerEvent) => {
+    if (e.button !== 0) return;
+    drag.current = { x: e.clientX, y: e.clientY, moved: false };
+    e.currentTarget.setPointerCapture(e.pointerId);
+  };
+  const move = (e: PointerEvent) => {
+    const d = drag.current;
+    if (!scene || !d) return;
+    const [dx, dy] = [e.clientX - d.x, e.clientY - d.y];
+    const touch = e.pointerType === "touch";
+    if (!d.moved && (touch ? Math.abs(dx) < Math.max(8, Math.abs(dy)) : Math.hypot(dx, dy) < 5)) return;
+    drag.current = { x: e.clientX, y: e.clientY, moved: true };
+    scene.orbit(-dx * 0.006, touch ? 0 : dy * 0.005);
+    setTurned(true);
+    redraw.current();
+  };
+  const up = (e: PointerEvent) => {
+    const d = drag.current;
+    drag.current = null;
+    if (!scene || !d || d.moved) return;
+    const box = e.currentTarget.getBoundingClientRect();
+    const c = scene.pick(e.clientX - box.left, e.clientY - box.top);
+    if (c) props.onFocus(c);
+  };
+
+  return (
+    <>
+      <div
+        ref={host}
+        className="yard3d"
+        role="img"
+        aria-label={label}
+        onPointerDown={down}
+        onPointerMove={move}
+        onPointerUp={up}
+        onPointerCancel={() => (drag.current = null)}
+      >
+        <div className="yard-labels" aria-hidden="true">
+          {(Object.keys(LABELS) as Anchor["id"][]).map(id => (
+            <span
+              key={id}
+              ref={el => {
+                labels.current[id] = el;
+              }}
+              data-id={id}
+              hidden={id === "box" && !view.truth}
+            >
+              <i>{id === "box" && condition === "C4" ? "The white box" : LABELS[id]}</i>
+            </span>
+          ))}
+        </div>
+      </div>
+      {turned &&
+        createPortal(
+          <button
+            type="button"
+            className="button glass reset-view"
+            onClick={() => {
+              scene?.resetOrbit();
+              setTurned(false);
+              redraw.current();
+            }}
+          >
+            Reset view
+          </button>,
+          props.corner.current!,
+        )}
+    </>
+  );
 }
