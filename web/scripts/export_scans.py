@@ -150,3 +150,85 @@ def decode(code, pose, header):
     )
 
 
+# ------------------------------------------
+# export
+# ------------------------------------------
+# Reruns, verifies and writes one trial. Returns its size, the largest decoding error and one exact point
+# per controller that checks the browser's decoder.
+def export(job):
+    from mts.config import RASTER, RobotConfig
+    from mts.world import yard
+
+    condition, trial = job
+    os.nice(5)
+    began = time.perf_counter()
+    published = read(DATA / "replay" / condition / f"{trial:02d}.json")
+    low, high = yard().prior_lo, yard().prior_hi
+    header = dict(
+        version=1,
+        condition=condition,
+        trial=trial,
+        controllers=list(CTRLS),
+        steps=STEPS,
+        rows=RASTER.n_el,
+        columns=RASTER.n_az,
+        fovRad=RASTER.fov,
+        minElevationRad=RASTER.el_min,
+        maxElevationRad=RASTER.el_max,
+        sensorHeightM=RobotConfig().h_s,
+        rangeStepM=RANGE_STEP,
+        stepS=RobotConfig().dt,
+        scanS=RASTER.t_scan,
+        guesses=GUESSES,
+        guessLowM=low.tolist(),
+        guessHighM=high.tolist(),
+    )
+    text = json.dumps(header, sort_keys=True, separators=(",", ":")).encode()
+    parts = [len(text).to_bytes(4, "little"), text]
+    worst, samples = 0.0, []
+    rng = np.random.default_rng([SEED, CONDS.index(condition), trial])
+    for controller in CTRLS:
+        name = f"{condition}/{trial:02d}/{controller}"
+        record, scans = run(condition, controller, trial)
+        verify(record, scans, published["controllers"][controller], name)
+        detected = scans["detected"]
+        code = np.round(scans["range"] / RANGE_STEP)
+        require(code.max() <= 255, f"{name}: range does not fit in one byte")
+        code = np.where(detected, np.maximum(code, 1), 0).astype(np.uint8)
+        pose = scans["pose"].astype("<f4")
+        gap = np.linalg.norm(decode(code, pose.astype(float), header) - scans["point"], axis=-1)[detected]
+        worst = max(worst, float(gap.max()))
+        require(worst <= MAX_POINT_ERROR, f"{name}: a decoded point is {worst:.4f} m from the simulated one")
+        raster = code.reshape(STEPS, RASTER.n_el, RASTER.n_az)
+        cloud = guesses(record)
+        require(((cloud >= low - 1e-12) & (cloud <= high + 1e-12)).all(), f"{name}: a particle left its region")
+        planes = np.round((cloud - low) / (high - low) * 255).clip(0, 255).astype(np.uint8).transpose(0, 2, 1)
+        planes[:, 0] = np.diff(planes[:, 0], axis=1, prepend=np.uint8(0))
+        parts += [
+            pose.tobytes(),
+            np.diff(raster, axis=2, prepend=np.uint8(0)).astype(np.uint8).tobytes(),
+            np.packbits(scans["target"]).tobytes(),
+            planes.tobytes(),
+        ]
+        hits = np.argwhere(detected)
+        k, i = map(int, hits[rng.integers(len(hits))])
+        samples.append(
+            dict(
+                condition=condition,
+                trial=trial,
+                controller=controller,
+                scan=k,
+                beam=i,
+                point=np.round(scans["point"][k, i], 5).tolist(),
+                target=bool(scans["target"][k, i]),
+                guess=np.round(cloud[k, i % GUESSES], 5).tolist(),
+            )
+        )
+    path = scan_path(condition, trial)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    tmp.write_bytes(gzip.compress(b"".join(parts), 9, mtime=0))
+    tmp.replace(path)
+    return condition, trial, path.stat().st_size, worst, samples, time.perf_counter() - began
+
+
