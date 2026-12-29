@@ -300,4 +300,88 @@ export class YardScene {
     this.scene.add(group, path, guess, pulse);
     return { group, body, path, guess, pulse };
   }
+
+  // ------------------------------------------
+  // setLook
+  // ------------------------------------------
+  // Changes weather or theme; the air drifts from one to the other.
+  setLook(condition: Cond, theme: Theme, now: number, instant = false) {
+    const next = LOOKS[theme][condition];
+    this.from = this.blend(now);
+    this.to = next;
+    this.changedAt = instant ? -1e9 : now;
+    this.theme = theme;
+    for (const c of CTRLS) {
+      const hex = ROBOT_COLOR[theme][c];
+      const r = this.robots[c];
+      r.body.color.set(hex);
+      r.body.emissive.set(hex);
+      r.body.emissiveIntensity = theme === "dark" ? 0.4 : 0.12;
+      r.guess.material.color.set(hex);
+      r.pulse.material.color.set(hex);
+      r.path.material.uniforms.uColor.value.copy(screen(hex));
+    }
+    this.route.material.uniforms.uColor.value.copy(screen(ROBOT_COLOR[theme].fixed));
+    this.search.material.color.set(SEARCH_COLOR[theme]);
+    const white = this.world.conditions[condition].rho > 0.5;
+    this.boxBody.material.color.set(white ? BOX_COLOR.white : BOX_COLOR.black);
+    this.boxLine.color.set(theme === "dark" ? "#9fb2bc" : white ? "#2a3a43" : "#4c5b63");
+    this.boxLine.opacity = theme === "dark" || white ? 0.9 : 0.5;
+    this.applyFocus();
+  }
+
+  // ------------------------------------------
+  // blend
+  // ------------------------------------------
+  // The look at this moment, part way between the last two.
+  private blend(now: number): Look {
+    const t = ease((now - this.changedAt) / WEATHER_MS);
+    if (t >= 1) return this.to;
+    const out = { ...this.to } as Record<string, unknown>;
+    for (const key of Object.keys(this.to) as (keyof Look)[]) {
+      const a = this.from[key],
+        b = this.to[key];
+      if (typeof a === "number" && typeof b === "number") out[key] = mix(a, b, t);
+      else if (Array.isArray(a) && Array.isArray(b)) out[key] = a.map((v, i) => mix(v, b[i], t));
+      else out[key] = `#${new Color(a as string).lerp(new Color(b as string), t).getHexString()}`;
+    }
+    return out as Look;
+  }
+
+  // ------------------------------------------
+  // applyLook
+  // ------------------------------------------
+  // Writes a look into the lights, the haze and the materials.
+  private applyLook(look: Look, clearing: number) {
+    this.linearHaze.value.set(look.haze);
+    this.air.uHaze.value.copy(screen(look.haze));
+    // Until the first view has cleared, the haze sits in front of the yard.
+    const veil = (1 - clearing) * 20;
+    const fog = this.scene.fog as Fog;
+    fog.color.copy(this.linearHaze.value);
+    fog.near = this.air.uNear.value = Math.max(0.1, this.distance + look.near - veil);
+    fog.far = this.air.uFar.value = Math.max(0.2, this.distance + look.far - veil * 1.35);
+    this.sky.color.set(look.sky);
+    this.sky.groundColor.set(look.bounce);
+    this.sky.intensity = look.ambient;
+    this.sun.color.set(look.sun);
+    this.sun.intensity = look.direct;
+    this.sun.position
+      .set(...look.from)
+      .normalize()
+      .multiplyScalar(18)
+      .add(this.centre);
+    this.floor.material.color.set(look.ground);
+    this.line.value.set(look.line);
+    this.paint.wall.color.set(look.wall);
+    this.paint.crate.color.set(look.crate);
+    this.paint.stone.color.set(look.stone);
+    this.paint.edge.color.set(look.edge);
+    this.mist.material.uniforms.uAmount.value = look.mist;
+    this.mist.group.visible = look.mist > 0.01;
+    for (const w of this.walls) {
+      w.mesh.material.color.set(look.wall);
+      (w.frame.material as MeshBasicMaterial).color.set(look.edge);
+    }
+  }
 }
