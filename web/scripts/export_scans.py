@@ -41,8 +41,10 @@ SEED = 5105
 STEPS = 60
 #: Range resolution of the export [m]; 255 codes reach past the 5.6 m reporting limit.
 RANGE_STEP = 0.022
-#: Largest distance allowed between a decoded point and the simulated one [m].
-MAX_POINT_ERROR = 0.015
+#: Largest distance allowed between a decoded point and the simulated one [m]. Half a range code is 11 mm.
+#: Beams are placed evenly between the first and last pose of a scan, which is at most 19 mm off: a rover that
+#: drives onto rough ground mid-scan slows from 1 to 0.3 m/s at once.
+MAX_POINT_ERROR = 0.03
 #: Particles kept from the belief at each step.
 GUESSES = 96
 
