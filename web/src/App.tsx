@@ -100,5 +100,156 @@ export default function App() {
     document.documentElement.dataset.weather = sel.condition;
     document.querySelector('meta[name="theme-color"]')?.setAttribute("content", LOOKS[theme][sel.condition].haze);
   }, [sel.condition, theme]);
-  return null;
+
+  // ------------------------------------------
+  // First jump
+  // ------------------------------------------
+  // The section named in the address appears after the browser has
+  // looked for it, and moves while the ones above it load. Holds it in
+  // place until the page settles or the reader takes over.
+  useEffect(() => {
+    const target = world && document.getElementById(window.location.hash.slice(1));
+    if (!target) return;
+    const stop = new AbortController();
+    const growth = new ResizeObserver(() => target.scrollIntoView({ behavior: "instant" }));
+    growth.observe(document.body);
+    for (const act of ["wheel", "touchstart", "pointerdown", "keydown"])
+      window.addEventListener(act, () => stop.abort(), { signal: stop.signal, passive: true });
+    const timer = window.setTimeout(() => stop.abort(), 3000);
+    stop.signal.addEventListener("abort", () => {
+      growth.disconnect();
+      window.clearTimeout(timer);
+    });
+    return () => stop.abort();
+  }, [world]);
+
+  useEffect(() => {
+    const onPop = () => setSel(readUrl());
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+
+  const pick = useCallback((condition: Cond, trial: number) => {
+    setSel({ condition, trial });
+    const url = new URL(window.location.href);
+    url.searchParams.set("condition", condition);
+    url.searchParams.set("trial", String(trial));
+    window.history.replaceState(null, "", url);
+  }, []);
+
+  // ------------------------------------------
+  // open
+  // ------------------------------------------
+  // Opens a trial from the results in the yard. The Back button
+  // returns to the results.
+  const open = useCallback(
+    (condition: Cond, trial: number) => {
+      const url = new URL(window.location.href);
+      url.hash = "replay";
+      window.history.pushState(null, "", url);
+      pick(condition, trial);
+      document.getElementById("replay")?.scrollIntoView();
+      document.getElementById("replay-title")?.focus({ preventScroll: true });
+      setPlaySignal(s => s + 1);
+    },
+    [pick],
+  );
+
+  return (
+    <>
+      <a className="skip" href="#replay">
+        Skip to the replay
+      </a>
+      <div className="backdrop" aria-hidden="true">
+        <canvas ref={backdrop} width={64} height={40} />
+      </div>
+      <Nav source={REPO} ready={world !== null} />
+      {failed ? (
+        <main className="boot">
+          <Failed what="The recorded trials" onRetry={() => setAttempt(a => a + 1)} />
+        </main>
+      ) : !world ? (
+        <main className="boot">
+          <p role="status">Loading 480 recorded runs…</p>
+        </main>
+      ) : (
+        <main>
+          <Stage
+            world={world}
+            condition={sel.condition}
+            trial={sel.trial}
+            onPick={pick}
+            playSignal={playSignal}
+            backdrop={backdrop}
+          />
+
+          <section id="decide" className="section" aria-labelledby="decide-title">
+            <h2 id="decide-title">It goes where it expects to learn the most</h2>
+            <p className="intro">
+              Every half second the information-driven robot goes around the same loop. Here it is at three recorded
+              moments of one trial in fog.
+            </p>
+            <Moments world={world} />
+          </section>
+
+          <section id="sensor" className="section" aria-labelledby="sensor-title">
+            <h2 id="sensor-title">In view is not the same as seen</h2>
+            <p className="intro">
+              The scanner measures distance from the phase of a laser whose brightness is modulated. A dark box returns
+              little light. Fog weakens the beam on the way out and back, and sunlight adds noise that the return has to
+              beat. These are the numbers the robot plans with.
+            </p>
+            <Sensor world={world} condition={sel.condition} />
+          </section>
+
+          <section id="results" className="section" aria-labelledby="results-title">
+            <h2 id="results-title">Same box, same noise, three ways to search</h2>
+            <Results condition={sel.condition} trial={sel.trial} onOpen={open} />
+          </section>
+
+          <section id="checks" className="section" aria-labelledby="checks-title">
+            <h2 id="checks-title">Decided before the runs, reported as they came out</h2>
+            <p className="intro">
+              Each experiment's hypothesis, sample size, seed and pass marks went into a registry before its first full
+              run, apart from the changes listed at the end. Tuning used separate pilot seeds.
+            </p>
+            <Checks />
+          </section>
+
+          <section id="limits" className="section" aria-labelledby="limits-title">
+            <h2 id="limits-title">What this shows, and what it does not</h2>
+            <p className="intro">
+              These are simulations of one sensor in one known yard. The sensor model is checked against a
+              waveform-level simulation of the same sensor, but no hardware was involved.
+            </p>
+            <dl className="limits">
+              {limits(slower ?? "some").map(([q, a]) => (
+                <div key={q}>
+                  <dt>{q}</dt>
+                  <dd>{a}</dd>
+                </div>
+              ))}
+            </dl>
+          </section>
+        </main>
+      )}
+      <footer className="footer">
+        <p>
+          <Logo />
+          <span>
+            Designed, built and verified by <a href={SITE}>Joseph Junior Mensah</a> for ECE 4240, Robot Perception, at
+            Cornell. It builds on the course's midterm LiDAR simulator.
+          </span>
+        </p>
+        <ul>
+          <li>
+            <a href={REPO}>Source code</a>
+          </li>
+          <li>
+            <a href={`${REPO}/blob/main/docs/verification/results.md`}>Full results</a>
+          </li>
+        </ul>
+      </footer>
+    </>
+  );
 }
