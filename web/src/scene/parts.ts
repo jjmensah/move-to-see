@@ -406,3 +406,95 @@ export function beamMaterial(air: Air) {
   });
 }
 
+// ------------------------------------------
+// noiseTexture
+// ------------------------------------------
+// Smooth tileable noise for the mist: a few octaves of a random grid
+// blended with a cosine.
+function noiseTexture(size = 128): DataTexture {
+  const next = random(11);
+  const data = new Float32Array(size * size);
+  for (const [cells, weight] of [
+    [4, 0.5],
+    [8, 0.28],
+    [16, 0.15],
+    [32, 0.07],
+  ]) {
+    const grid = Array.from({ length: cells * cells }, next);
+    for (let y = 0; y < size; y++)
+      for (let x = 0; x < size; x++) {
+        const u = (x / size) * cells,
+          v = (y / size) * cells;
+        const i = Math.floor(u),
+          j = Math.floor(v);
+        const s = (1 - Math.cos((u - i) * Math.PI)) / 2,
+          t = (1 - Math.cos((v - j) * Math.PI)) / 2;
+        const at = (a: number, b: number) => grid[(b % cells) * cells + (a % cells)];
+        const low = at(i, j) * (1 - s) + at(i + 1, j) * s,
+          high = at(i, j + 1) * (1 - s) + at(i + 1, j + 1) * s;
+        data[y * size + x] += weight * (low * (1 - t) + high * t);
+      }
+  }
+  const texture = new DataTexture(
+    Uint8Array.from(data, v => Math.max(0, Math.min(255, v * 255))),
+    size,
+    size,
+    RedFormat,
+  );
+  texture.wrapS = texture.wrapT = RepeatWrapping;
+  texture.magFilter = LinearFilter;
+  texture.minFilter = LinearMipmapLinearFilter;
+  texture.generateMipmaps = true;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+// ------------------------------------------
+// mist
+// ------------------------------------------
+// Stacked sheets of drifting noise. Together they read as a bank of
+// fog lying in the yard. An illustration: the simulated fog is
+// uniform.
+export function mist(world: World, haze: IUniform<Color>, layers = 9) {
+  const [x0, x1, y0, y1] = world.arena;
+  const material = new ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    uniforms: {
+      uHaze: haze,
+      uNoise: { value: noiseTexture() },
+      uClock: { value: 0 },
+      uAmount: { value: 0 },
+      uCentre: { value: new Vector2((x0 + x1) / 2, (y0 + y1) / 2) },
+    },
+    vertexShader: /* glsl */ `
+      varying vec3 vWorld;
+      void main() {
+        vWorld = (modelMatrix * vec4(position, 1.)).xyz;
+        gl_Position = projectionMatrix * viewMatrix * vec4(vWorld, 1.);
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform vec3 uHaze;
+      uniform sampler2D uNoise;
+      uniform float uClock, uAmount;
+      uniform vec2 uCentre;
+      varying vec3 vWorld;
+      void main() {
+        vec2 p = vWorld.xy * .055 + vWorld.z * vec2(.21, .13);
+        float a = texture2D(uNoise, p + uClock * vec2(.0045, .0018)).r;
+        float b = texture2D(uNoise, p * 1.9 - uClock * vec2(.003, .0052)).r;
+        float bank = smoothstep(.36, .78, a * .65 + b * .35);
+        float reach = 1. - smoothstep(6., 15., length(vWorld.xy - uCentre));
+        gl_FragColor = vec4(uHaze, bank * reach * uAmount * .22);
+      }`,
+  });
+  const group = new Group();
+  const sheet = new PlaneGeometry(34, 34);
+  for (let i = 0; i < layers; i++) {
+    const mesh = new Mesh(sheet, material);
+    mesh.position.set((x0 + x1) / 2, (y0 + y1) / 2, 0.12 + (i * 1.7) / layers);
+    mesh.renderOrder = 20 + i;
+    group.add(mesh);
+  }
+  return { group, material };
+}
