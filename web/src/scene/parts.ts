@@ -347,3 +347,62 @@ export function returnsMaterial(air: Air) {
   });
 }
 
+// ------------------------------------------
+// guessMaterial
+// ------------------------------------------
+// The robot's guesses of where the box is, as soft rings.
+export function guessMaterial(air: Air) {
+  return new ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    uniforms: { ...air, uColor: { value: new Color() }, uScale: { value: 1 }, uAlpha: { value: 0.8 } },
+    vertexShader: /* glsl */ `
+      uniform float uScale;
+      varying float vDepth;
+      void main() {
+        vec4 p = modelViewMatrix * vec4(position, 1.);
+        vDepth = -p.z;
+        gl_Position = projectionMatrix * p;
+        gl_PointSize = max(.085 * uScale / vDepth, 3.);
+      }`,
+    fragmentShader: /* glsl */ `
+      ${HAZE}
+      uniform vec3 uColor;
+      uniform float uAlpha;
+      varying float vDepth;
+      void main() {
+        float d = length(gl_PointCoord - .5) * 2.;
+        float disc = 1. - smoothstep(.82, 1., d);
+        float a = disc * mix(.28, 1., smoothstep(.5, .72, d));
+        gl_FragColor = vec4(mix(uColor, haze(uColor, vDepth), .3), a * uAlpha);
+      }`,
+  });
+}
+
+// ------------------------------------------
+// beamMaterial
+// ------------------------------------------
+// Thin lines from the sensor to the returns of the current scan.
+export function beamMaterial(air: Air) {
+  return new ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    uniforms: { ...air, uColor: { value: new Color() }, uAlpha: { value: 1 } },
+    vertexShader: /* glsl */ `
+      attribute float strength;
+      varying float vStrength, vDepth;
+      void main() {
+        vStrength = strength;
+        vec4 p = modelViewMatrix * vec4(position, 1.);
+        vDepth = -p.z;
+        gl_Position = projectionMatrix * p;
+      }`,
+    fragmentShader: /* glsl */ `
+      ${HAZE}
+      uniform vec3 uColor;
+      uniform float uAlpha;
+      varying float vStrength, vDepth;
+      void main() { gl_FragColor = vec4(haze(uColor, vDepth), uAlpha * vStrength); }`,
+  });
+}
+
