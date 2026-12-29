@@ -169,5 +169,39 @@ export default function Stage({ world, condition, trial, onPick, playSignal, bac
     heard.current = playSignal;
     begin(replay);
   }, [playSignal, loaded, replay, begin]);
+
+  // ------------------------------------------
+  // Out of sight
+  // ------------------------------------------
+  // Playback waits while the stage or the tab cannot be seen, and
+  // goes on when it can.
+  const stage = useRef<HTMLElement>(null);
+  useEffect(() => {
+    let inView = true,
+      held = false;
+    const update = () => {
+      const visible = inView && !document.hidden;
+      if (!visible && clock.state.playing) {
+        clock.pause();
+        held = true;
+      } else if (visible && held) {
+        held = false;
+        clock.play();
+      }
+    };
+    const observer = new IntersectionObserver(
+      ([e]) => {
+        inView = e.intersectionRatio > 0.12;
+        update();
+      },
+      { threshold: [0, 0.12, 0.3] },
+    );
+    observer.observe(stage.current!);
+    document.addEventListener("visibilitychange", update);
+    return () => {
+      observer.disconnect();
+      document.removeEventListener("visibilitychange", update);
+    };
+  }, [clock]);
   return null;
 }
